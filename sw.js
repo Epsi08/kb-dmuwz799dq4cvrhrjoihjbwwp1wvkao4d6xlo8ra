@@ -2,9 +2,9 @@
 // App shell served from cache at once, refreshed in the background (new version on next launch).
 // Bump CACHE whenever a file changes. Only delete caches with our own prefix:
 // other apps share this origin (epsi08.github.io).
-const CACHE = 'kb-carnet-v1';
+const CACHE = 'kb-carnet-v2';
 const PREFIXE = 'kb-carnet-';
-const ASSETS = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './jakarta.woff2', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(ASSETS.map(a => c.add(a)))));
@@ -30,13 +30,13 @@ self.addEventListener('fetch', (e) => {
       }
       return resp;
     });
-    const fromCache = caches.match(req).then(r => r || caches.match('./index.html'));
+    const fromCache = caches.open(CACHE).then(c => c.match(req).then(r => r || c.match('./index.html')));
     e.respondWith(fromCache.then(cached => cached || fromNetwork).catch(() => fromCache));
     e.waitUntil(fromNetwork.catch(() => {}));
     return;
   }
 
-  e.respondWith(caches.match(req).then(cached => cached || fetch(req).then(resp => {
+  e.respondWith(caches.open(CACHE).then(c => c.match(req)).then(cached => cached || fetch(req).then(resp => {
     if (resp && resp.status === 200 && req.url.startsWith('http')) {
       const copy = resp.clone();
       caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
