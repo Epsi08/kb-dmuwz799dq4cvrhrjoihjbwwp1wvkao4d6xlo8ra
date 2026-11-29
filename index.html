@@ -182,6 +182,12 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .focus-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px;border-radius:99px;background:var(--accent);color:var(--on-accent);font-weight:800;margin:0 0 16px}
 .rest{z-index:35}
 .flash{position:fixed;inset:0;z-index:50;background:var(--accent);pointer-events:none;opacity:0}
+.blockh{display:flex;align-items:center;gap:10px;margin:22px 4px 10px}
+.blockh b{display:block;font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent)}
+.blockh span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.target{font-size:14px;font-weight:700;color:var(--accent2);margin-bottom:4px}
+.prog-card{margin-top:2px}
+.prog-card .next{margin-top:10px;font-size:15px}
 .hidden{display:none!important}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important}
@@ -219,7 +225,7 @@ const EXERCISES = [
   ['Halo','reps'],['Windmill','reps'],['Russian twist','reps'],
   ['Marche du fermier','time'],['Gainage','time'],['Pompes','reps']
 ];
-function blank(){ return {v:1, bells:[12], goal:3, autoRest:true, restDefault:60, sessions:[], videos:[], draft:null, lastExport:null}; }
+function blank(){ return {v:1, bells:[12], goal:3, autoRest:true, restDefault:60, sessions:[], videos:[], programs:[], activeProgram:null, draft:null, lastExport:null}; }
 /* Every value coming from storage or an imported file is coerced to the expected type,
    so a hand-edited backup can neither crash render() nor inject markup (ids/numbers are interpolated). */
 const num = (v, d=0) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 1e6 ? n : d; };
@@ -227,7 +233,19 @@ const cleanId = v => String(v ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 40) || 
 const str = (v, max=500) => typeof v === 'string' ? v.slice(0, max) : '';
 function cleanEx(ex){ ex = ex && typeof ex === 'object' ? ex : {};
   return {name:str(ex.name,80) || 'Exercice', mode: ex.mode === 'time' ? 'time' : 'reps', weight:num(ex.weight),
+    ...(ex.block ? {block:str(ex.block,80)} : {}), ...(ex.target ? {target:str(ex.target,100)} : {}),
     sets:(Array.isArray(ex.sets) ? ex.sets : []).slice(0,50).map(x => ({reps:Math.round(num(x?.reps)), secs:Math.round(num(x?.secs)), ...(x && 'done' in x ? {done:!!x.done} : {})}))}; }
+const int = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Math.round(num(v, d))));
+function cleanBlock(b){ b = b && typeof b === 'object' ? b : {};
+  const em = b.emom && typeof b.emom === 'object' ? {minutes:int(b.emom.minutes,1,60,20), tasks:(Array.isArray(b.emom.tasks) ? b.emom.tasks : []).slice(0,10).map(t => str(t,120)).filter(Boolean)} : null;
+  return {name:str(b.name,80), note:str(b.note,200), ...(em && em.tasks.length ? {emom:em} : {})}; }
+function cleanProg(pg){ pg = pg && typeof pg === 'object' ? pg : {};
+  return {id:cleanId(pg.id), name:str(pg.name,80) || 'Programme', source:str(pg.source,120), intro:str(pg.intro,1200), locked:str(pg.locked,400),
+    weeks:(Array.isArray(pg.weeks) ? pg.weeks : []).slice(0,20).map(w => ({label:str(w?.label,60), n:int(w?.n,1,8,1),
+      sessions:(Array.isArray(w?.sessions) ? w.sessions : []).slice(0,7).map(se => ({code:str(se?.code,4), title:str(se?.title,100),
+        blocks:(Array.isArray(se?.blocks) ? se.blocks : []).slice(0,12).map(b => ({...cleanBlock(b),
+          ex:(Array.isArray(b?.ex) ? b.ex : []).slice(0,12).map(e => ({name:str(e?.name,80) || 'Exercice', sets:int(e?.sets,1,20,3), reps:int(e?.reps,0,500,0), secs:int(e?.secs,0,3600,0), target:str(e?.target,100), bw:!!e?.bw}))}))}))}))}; }
+const cleanRef = r => r && typeof r === 'object' ? {id:cleanId(r.id), slot:int(r.slot,0,999,0), w:int(r.w,0,99,0), s:int(r.s,0,9,0)} : null;
 function normalize(d){
   d = d && typeof d === 'object' ? d : {};
   const out = blank();
@@ -236,14 +254,18 @@ function normalize(d){
   out.goal = Math.min(7, Math.max(1, Math.round(num(d.goal, 3)) || 3));
   out.autoRest = d.autoRest !== false; out.restDefault = [30,45,60,90,120].includes(d.restDefault) ? d.restDefault : 60;
   out.lastExport = num(d.lastExport, 0) || null;
+  out.programs = (Array.isArray(d.programs) ? d.programs : []).slice(0,10).map(cleanProg);
+  out.activeProgram = out.programs.some(x => x.id === d.activeProgram) ? d.activeProgram : (out.programs[0]?.id || null);
   out.sessions = (Array.isArray(d.sessions) ? d.sessions : []).filter(x => x && typeof x === 'object').map(x => ({
     id:cleanId(x.id), start:num(x.start, Date.now()), duration:num(x.duration), title:str(x.title,120), videoUrl:safeUrl(str(x.videoUrl,800)),
-    exercises:(Array.isArray(x.exercises) ? x.exercises : []).slice(0,40).map(cleanEx), rpe:Math.min(5, Math.round(num(x.rpe))), note:str(x.note,2000)}));
+    exercises:(Array.isArray(x.exercises) ? x.exercises : []).slice(0,40).map(cleanEx), rpe:Math.min(5, Math.round(num(x.rpe))), note:str(x.note,2000),
+    ...(x.prog ? {prog:cleanRef(x.prog)} : {})}));
   out.videos = (Array.isArray(d.videos) ? d.videos : []).filter(x => x && typeof x === 'object').map(v => ({
     id:cleanId(v.id), title:str(v.title,120) || 'Vidéo', url:safeUrl(str(v.url,800)), template:(Array.isArray(v.template) ? v.template : []).slice(0,40).map(cleanEx)}));
   if (d.draft && typeof d.draft === 'object'){ const x = d.draft;
     out.draft = {id:cleanId(x.id), start:num(x.start, Date.now()), lastAct:num(x.lastAct, num(x.start, Date.now())), title:str(x.title,120), videoUrl:str(x.videoUrl,800),
-      exercises:(Array.isArray(x.exercises) ? x.exercises : []).map(cleanEx), rpe:Math.min(5, Math.round(num(x.rpe))), note:str(x.note,2000)}; }
+      exercises:(Array.isArray(x.exercises) ? x.exercises : []).map(cleanEx), rpe:Math.min(5, Math.round(num(x.rpe))), note:str(x.note,2000),
+      blocks:(Array.isArray(x.blocks) ? x.blocks : []).slice(0,12).map(cleanBlock), ...(x.prog ? {prog:cleanRef(x.prog)} : {})}; }
   return out;
 }
 let db;   // loaded below, once the helpers it relies on exist
@@ -363,6 +385,18 @@ function weekCounts(){
   while (weeks.has(w)) { streak++; w = weekStart(w - 86400000); }
   return {thisWeek, streak};
 }
+function progPicker(pg){
+  const slots = progSlots(pg), done = progDone(pg), cur = slots[Math.min(done, slots.length-1)];
+  let body = `<h3>${esc(pg.name)}</h3>`;
+  pg.weeks.forEach((w, wi) => {
+    body += `<h2>${esc(w.label)}</h2>`;
+    w.sessions.forEach((se, si) => {
+      body += `<button class="pick" data-act="progstart" data-w="${wi}" data-s="${si}" data-slot="${done}">Séance ${esc(se.code)} · ${esc(se.title)}${cur && cur.w === wi && cur.s === si ? ' <span class="pill">prochaine</span>' : ''}</button>`;
+    });
+  });
+  if (pg.locked) body += `<p class="muted small" style="margin-top:14px">🔒 ${esc(pg.locked)}</p>`;
+  modal(body);
+}
 function viewHome(){
   const {thisWeek, streak} = weekCounts();
   const sorted = [...db.sessions].sort((a,b)=>b.start-a.start);
@@ -392,9 +426,25 @@ function viewHome(){
       <svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="track"/><circle cx="50" cy="50" r="42" class="prog" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct)}"/><circle cx="50" cy="50" r="28" class="track thin"/><text x="50" y="57" text-anchor="middle">${Math.round(pct*100)}%</text></svg>
     </div>`;
   const stale = db.draft && Date.now() - (db.draft.lastAct || db.draft.start) > 4*3600000;
+  const pg = db.programs.find(x => x.id === db.activeProgram);
+  if (pg){
+    const slots = progSlots(pg), done = progDone(pg), next = slots[done], total = slots.length;
+    const lastWeek = slots.length ? slots[slots.length-1].week : 0;
+    html += `<div class="card prog-card">
+      <div class="row"><div class="grow"><div class="muted small">${esc(pg.source || 'Programme')}</div><b style="font-size:20px">${esc(pg.name)}</b></div>
+        <button class="btn" data-act="proginfo" data-id="${pg.id}" aria-label="À propos">i</button></div>
+      <div class="bar" style="margin:12px 0 8px"><i style="width:${total ? Math.min(1, done/total)*100 : 0}%"></i></div>
+      <div class="muted small">${done} / ${total} séances · semaine ${next ? next.week : lastWeek} sur ${lastWeek}${pg.locked ? ' (+ semaines 5-6 à venir)' : ''}</div>
+      ${next ? `<div class="next">Prochaine : <b>Séance ${esc(next.code)}</b> · ${esc(next.title)}</div>
+        <div class="row" style="margin-top:12px"><button class="big-btn grow" style="padding:15px;font-size:17px" data-act="progstart" data-w="${next.w}" data-s="${next.s}" data-slot="${done}">▶ Démarrer la séance ${esc(next.code)}</button>
+        <button class="btn" style="padding:15px" data-act="progpick">Autre</button></div>`
+      : `<div class="next">Tu as fini toutes les séances disponibles 🎉 ${pg.locked ? 'La suite s’ajoutera quand elle sera débloquée.' : 'Recommence le cycle plus lourd !'}</div>
+        <button class="btn full" style="margin-top:10px" data-act="progpick">Refaire une séance</button>`}
+    </div>`;
+  }
   html += db.draft
     ? `<button class="big-btn" data-act="resume">▶ Reprendre la séance en cours</button>${stale ? `<p class="muted small" style="text-align:center;margin:8px 0 0">Commencée ${esc(fmtDate(db.draft.start))}. Pense à la terminer ou l’abandonner.</p>` : ''}`
-    : `<button class="big-btn" data-act="new">＋ Nouvelle séance</button>`;
+    : `<button class="big-btn" ${pg ? 'style="background:var(--card2);color:var(--text);box-shadow:none"' : ''} data-act="new">＋ ${pg ? 'Séance libre' : 'Nouvelle séance'}</button>`;
   if (needsBackup()) html += `<div class="banner"><span class="grow">💾 Pense à sauvegarder ton carnet (il n’existe que sur ce téléphone).</span><button class="btn accent" data-act="export">Sauver</button></div>`;
 
   if (db.videos.length){
@@ -509,6 +559,9 @@ function viewSettings(){
     <div class="grow"><b>Lancer le repos quand je coche une série</b><div class="muted small">Durée : la dernière choisie (${db.restDefault || 60} s)</div></div>
     <button class="btn ${db.autoRest ? 'accent' : ''}" data-act="autorest">${db.autoRest ? 'Oui' : 'Non'}</button>
   </div>
+  <h2>Mes programmes</h2><div class="card">
+    ${db.programs.length ? db.programs.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><b>${esc(x.name)}</b><div class="muted small">${esc(x.source)} · ${progDone(x)} / ${progSlots(x).length} séances</div></div><button class="btn danger" data-act="rmprog" data-id="${x.id}">✕</button></div>`).join('') : '<p class="muted small" style="margin:0">Aucun programme. Importe un fichier programme avec le bouton Importer ci-dessous.</p>'}
+  </div>
   <h2>Mes kettlebells</h2><div class="card">
     <div class="bells">${bells.map(b => `<button data-act="rmbell" data-w="${b}">${b} kg ✕</button>`).join('')}</div>
     <div class="row" style="margin-top:12px"><input class="field grow" id="newbell" type="number" inputmode="decimal" placeholder="Ajouter un poids (kg)"><button class="btn accent" data-act="addbell">Ajouter</button></div>
@@ -519,7 +572,7 @@ function viewSettings(){
   </div>
   <h2>Sauvegarde</h2><div class="card">
     <p class="muted small" style="margin:0 0 10px">Ton carnet est stocké uniquement sur ce téléphone, rien n’est envoyé sur internet. Exporte-le de temps en temps (dans Fichiers ou par mail) pour ne rien perdre. ⚠️ Supprimer l’icône de l’écran d’accueil efface le carnet.${db.lastExport ? '<br>Dernière sauvegarde : ' + esc(fmtDate(db.lastExport)) + '.' : ''}</p>
-    <div class="row"><button class="btn accent grow" data-act="export">Exporter</button><button class="btn grow" data-act="import">Importer</button></div>
+    <div class="row"><button class="btn accent grow" data-act="export">Exporter</button><button class="btn grow" data-act="import">Importer (sauvegarde ou programme)</button></div>
     <input type="file" id="importfile" accept="application/json,.json" class="hidden">
   </div>
   <p class="muted small" style="text-align:center;margin-top:26px">Carnet Kettlebell · v1</p>`;
@@ -539,6 +592,12 @@ function importData(file){
   r.onload = () => {
     try {
       const raw = JSON.parse(r.result);
+      if (raw && raw.type === 'kb-programme'){
+        const pg = cleanProg(raw); if (!pg.weeks.length) throw new Error();
+        const had = db.programs.some(x => x.id === pg.id);
+        db.programs = [...db.programs.filter(x => x.id !== pg.id), pg]; db.activeProgram = pg.id; save();
+        tab = 'home'; render(); toast(had ? `Programme ${pg.name} mis à jour` : `Programme ${pg.name} ajouté`); return;
+      }
       if (!raw || !Array.isArray(raw.sessions)) throw new Error();
       const d = normalize({...raw, draft:null}), n = d.sessions.length;
       ask(`Remplacer ton carnet actuel par cette sauvegarde (${n} séance${n>1?'s':''}) ?`, 'Remplacer').then(ok => {
@@ -567,6 +626,29 @@ function newDraft(base){
   }
   return d;
 }
+/* ---------- programmes ---------- */
+function progSlots(pg){   // ordered list of every planned session: week group × weeks × A/B/C
+  const out = []; let week = 1;
+  pg.weeks.forEach((w, wi) => { for (let k = 0; k < w.n; k++, week++) w.sessions.forEach((se, si) => out.push({w:wi, s:si, week, code:se.code, title:se.title, label:w.label})); });
+  return out;
+}
+function progDone(pg){ return db.sessions.filter(x => x.prog && x.prog.id === pg.id).length; }
+function progSessionDraft(pg, w, s, slot){
+  const se = pg.weeks[w].sessions[s];
+  const d = {id:uid(), start:Date.now(), title:`${pg.name} · ${se.code} · ${se.title}`, videoUrl:'', exercises:[], rpe:0, note:'', blocks:[], prog:{id:pg.id, slot, w, s}};
+  se.blocks.forEach(b => {
+    d.blocks.push({name:b.name, note:b.note, ...(b.emom ? {emom:b.emom} : {})});
+    b.ex.forEach(e => {
+      const last = lastFor(e.name), time = e.secs > 0 && !e.reps;
+      // same number of planned sets as last time → keep last time's reps (progression), else the plan's lower bound
+      const sameShape = last && last.ex.sets.length === e.sets && last.ex.mode === (time ? 'time' : 'reps');
+      const sets = sameShape ? last.ex.sets.map(x => ({reps:x.reps||0, secs:x.secs||0, done:false}))
+                             : Array.from({length:e.sets}, () => ({reps:e.reps, secs:e.secs, done:false}));
+      d.exercises.push({name:e.name, mode:time ? 'time' : 'reps', weight: e.bw ? 0 : (last ? last.ex.weight : defaultBell()), sets, block:b.name, target:e.target});
+    });
+  });
+  return d;
+}
 function defaultBell(){ return [...db.bells].sort((a,b)=>a-b)[0] || 12; }
 function startSession(base){ unlockAudio(); db.draft = newDraft(base); save(); openSession(); }
 function openSession(){
@@ -577,7 +659,7 @@ function openSession(){
   clockTimer = setInterval(() => { const c = $('#sclock'); if (c && db.draft) c.textContent = fmtDur((Date.now()-db.draft.start)/1000); const f = $('#fclock'); if (f && db.draft) f.textContent = fmtDur((Date.now()-db.draft.start)/1000); }, 1000);
 }
 function closeSession(){
-  clearInterval(clockTimer); focus = null; $('#focus')?.remove();
+  clearInterval(clockTimer); if (!db.draft) stopEmom(); focus = null; $('#focus')?.remove();
   if (!db.draft){ stopRest(); keepAwake(false); }
   render(); document.body.style.overflow = '';
   const sh = $('.sheet');
@@ -603,12 +685,20 @@ function renderSession(keepScroll){
         <span id="vplay">${safeUrl(d.videoUrl) ? `<a class="btn accent" href="${esc(d.videoUrl)}" target="_blank" rel="noopener">▶︎</a>` : ''}</span>
       </div>`;
   if (d.exercises.some(ex => ex.sets.length)) html += `<button class="focus-btn" data-act="focus">⛶ Mode focus : une série à la fois</button>`;
+  let curBlock = null;
   d.exercises.forEach((ex, i) => {
     const last = lastFor(ex.name, d.id);
     const unit = ex.mode === 'time' ? 's' : 'reps';
+    if (ex.block && ex.block !== curBlock){
+      curBlock = ex.block;
+      const bi = (d.blocks||[]).findIndex(b => b.name === ex.block), b = d.blocks?.[bi];
+      html += `<div class="blockh"><div class="grow"><b>${esc(ex.block)}</b>${b?.note ? `<span>${esc(b.note)}</span>` : ''}</div>
+        ${b?.emom ? `<button class="btn accent" data-act="emom" data-b="${bi}">⏱ EMOM ${b.emom.minutes} min</button>` : ''}</div>`;
+    }
     html += `<div class="ex" data-ex="${i}">
       <div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>
         <div class="seg"><button class="${ex.mode!=='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="reps">Reps</button><button class="${ex.mode==='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="time">Temps</button></div></div>
+      ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}
       <div class="ex-last">${last ? `Dernière fois (${fmtShort(last.when)}) : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
       <div class="bells" style="margin-bottom:8px">
         <button class="${!ex.weight?'on':''}" data-act="weight" data-ex="${i}" data-w="0">Sans</button>
@@ -688,7 +778,9 @@ function renderFocus(enter){
       <span class="clock" id="fclock" style="font-size:17px">${fmtDur((Date.now()-d.start)/1000)}</span></div>
     ${bar}
     <div class="mid">
+      ${ex.block ? `<div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(ex.block)}</div>` : ''}
       <div class="exname">${esc(ex.name)}</div>
+      ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}
       ${last ? `<div class="muted small">Dernière fois : ${esc(exSummary(last.ex))}</div>` : ''}
       <div class="giant">${time ? st.secs : st.reps}</div>
       <div class="unit">${time ? 'secondes' : 'répétitions'}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>
@@ -708,6 +800,51 @@ function focusStep(dir){
     focus = list.slice(idx+1).find(p => !isDone(p)) || list.find(p => !isDone(p)) || {done:true};
   } else if (idx > 0) focus = list[idx-1];
   renderFocus();
+}
+
+/* ---------- EMOM: one task per minute, beep at each new minute ---------- */
+let emom = null, emomTimer = null;
+function startEmom(bi){
+  const b = db.draft?.blocks?.[bi]; if (!b?.emom) return;
+  unlockAudio(); stopRest();
+  emom = {start:Date.now(), pausedAt:null, pausedMs:0, minutes:b.emom.minutes, tasks:b.emom.tasks, name:b.name, lastMin:-1, warned:-1, done:false};
+  keepAwake(true); clearInterval(emomTimer); emomTimer = setInterval(renderEmom, 200); renderEmom(true);
+}
+function stopEmom(){ clearInterval(emomTimer); emom = null; $('#emom')?.remove(); }
+function renderEmom(enter){
+  if (!emom) return;
+  let el = $('#emom');
+  if (!el){
+    el = document.createElement('div'); el.id = 'emom'; el.className = 'focus'; document.body.appendChild(el);
+    el.innerHTML = `<div class="top"><button class="btn" data-act="emomstop" aria-label="Arrêter">✕</button><div class="where" id="em-where"></div><span style="width:44px"></span></div>
+      <div class="prog"><i id="em-bar"></i></div>
+      <div class="mid"><div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(emom.name)}</div>
+        <div class="exname" id="em-task" style="font-size:30px;max-width:20ch"></div>
+        <div class="giant" id="em-left" style="font-size:min(36vw,170px)"></div>
+        <div class="unit">avant la minute suivante</div>
+        <div class="muted" id="em-next" style="margin-top:14px;font-weight:600"></div></div>
+      <div class="nav"><button data-act="emompause" id="em-pause">Pause</button><button class="go" data-act="emomstop">Terminer l’EMOM</button></div>`;
+    if (enter && !reduceMotion) el.animate([{opacity:0, transform:'scale(.97)'},{opacity:1, transform:'none'}], {duration:220, easing:'cubic-bezier(.23,1,.32,1)'});
+  }
+  const now = emom.pausedAt || Date.now();
+  const t = Math.max(0, (now - emom.start - emom.pausedMs) / 1000);
+  const m = Math.floor(t / 60), left = 60 - Math.floor(t % 60);
+  if (m >= emom.minutes){
+    if (!emom.done){ emom.done = true; beep(3); flash(); clearInterval(emomTimer); }
+    $('#em-where', el).textContent = `${emom.minutes} / ${emom.minutes} minutes`;
+    $('#em-task', el).textContent = 'EMOM terminé 💪'; $('#em-left', el).textContent = '✓';
+    $('#em-next', el).textContent = 'Note tes reps dans la séance.'; $('#em-bar', el).style.width = '100%';
+    $('#em-pause', el).style.visibility = 'hidden'; return;
+  }
+  if (m !== emom.lastMin){ if (emom.lastMin >= 0){ beep(2); flash(); } emom.lastMin = m; }
+  if (left === 3 && emom.warned !== m){ emom.warned = m; beep(1); }
+  const task = emom.tasks[m % emom.tasks.length], next = emom.tasks[(m+1) % emom.tasks.length];
+  $('#em-where', el).textContent = `Minute ${m+1} / ${emom.minutes}`;
+  $('#em-task', el).textContent = task;
+  $('#em-left', el).textContent = emom.pausedAt ? '⏸' : left;
+  $('#em-next', el).textContent = m+1 < emom.minutes ? `Ensuite : ${next}` : 'Dernière minute !';
+  $('#em-bar', el).style.width = `${t / (emom.minutes*60) * 100}%`;
+  $('#em-pause', el).textContent = emom.pausedAt ? 'Reprendre' : 'Pause';
 }
 
 /* rest timer */
@@ -752,7 +889,7 @@ function saveSession(){
   const d = db.draft; if (!d) return;                     // double tap on "Enregistrer"
   d.note = $('#fnote')?.value ?? d.note;
   const session = {id:d.id, start:d.start, duration:Math.round((sessionEnd(d)-d.start)/1000), title:d.title.trim() || 'Séance kettlebell', videoUrl:safeUrl(d.videoUrl.trim()),
-    exercises:d.exercises.filter(ex => ex.sets.length), rpe:d.rpe, note:d.note.trim()};
+    exercises:d.exercises.filter(ex => ex.sets.length), rpe:d.rpe, note:d.note.trim(), ...(d.prog ? {prog:d.prog} : {})};
   db.sessions.push(session); db.draft = null; save();
   closeModal(); closeSession(); tab = 'home'; render(); toast('Séance enregistrée 💪');
 }
@@ -878,6 +1015,15 @@ document.addEventListener('click', async e => {
     case 'restplus': if (rest) rest.end += 15000; renderRest(); break;
     case 'reststop': stopRest(); break;
     case 'finish': finishModal(); break;
+    case 'emom': startEmom(+b.dataset.b); break;
+    case 'emomstop': stopEmom(); break;
+    case 'emompause': if (emom){ if (emom.pausedAt){ emom.pausedMs += Date.now() - emom.pausedAt; emom.pausedAt = null; } else emom.pausedAt = Date.now(); renderEmom(); } break;
+    case 'progstart': { const pg = db.programs.find(x => x.id === db.activeProgram); if (!pg) return;
+      if (db.draft){ if (!await confirm('Une séance est déjà en cours. La remplacer ?', 'Remplacer')) return; } else closeModal(true);
+      unlockAudio(); db.draft = progSessionDraft(pg, +b.dataset.w, +b.dataset.s, +b.dataset.slot); save(); openSession(); break; }
+    case 'progpick': { const pg = db.programs.find(x => x.id === db.activeProgram); if (pg) progPicker(pg); break; }
+    case 'proginfo': { const pg = db.programs.find(x => x.id === id); if (pg) modal(`<h3>${esc(pg.name)}</h3><p class="muted small">${esc(pg.source)}</p><p>${esc(pg.intro)}</p>${pg.locked ? `<p class="muted small">🔒 ${esc(pg.locked)}</p>` : ''}`); break; }
+    case 'rmprog': if (await confirm('Retirer ce programme ? Tes séances déjà faites restent.', 'Retirer')){ db.programs = db.programs.filter(x => x.id !== id); if (db.activeProgram === id) db.activeProgram = db.programs[0]?.id || null; save(); render(); } break;
     case 'focus': openFocus(); break;
     case 'focusclose': closeFocus(); break;
     case 'focusfinish': closeFocus(); finishModal(); break;
