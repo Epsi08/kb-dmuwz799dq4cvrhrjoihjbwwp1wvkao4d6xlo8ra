@@ -569,7 +569,7 @@ function viewSettings(){
     <button class="btn ${db.autoRest ? 'accent' : ''}" data-act="autorest">${db.autoRest ? 'Oui' : 'Non'}</button>
   </div>
   <h2>Mes programmes</h2><div class="card">
-    ${db.programs.length ? db.programs.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><b>${esc(x.name)}</b><div class="muted small">${esc(x.source)} · ${progDone(x)} / ${progSlots(x).length} séances</div></div><button class="btn danger" data-act="rmprog" data-id="${x.id}">✕</button></div>`).join('') : '<p class="muted small" style="margin:0">Aucun programme. Importe un fichier programme avec le bouton Importer ci-dessous.</p>'}
+    ${db.programs.length ? db.programs.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><b>${esc(x.name)}</b><div class="muted small">${esc(x.source)} · ${progDone(x)} / ${progSlots(x).length} séances</div></div>${x.id === db.activeProgram ? '<span class="pill">en cours</span>' : `<button class="btn accent" data-act="progfollow" data-id="${x.id}">Suivre</button>`}<button class="btn danger" data-act="rmprog" data-id="${x.id}" aria-label="Retirer">✕</button></div>`).join('') : '<p class="muted small" style="margin:0">Aucun programme. Importe un fichier programme avec le bouton Importer ci-dessous.</p>'}
   </div>
   <div class="card row">
     <div class="grow"><b>Bips même en mode silencieux</b><div class="muted small">Coupe ta musique pendant les bips. Sinon le son baisse juste un instant.</div></div>
@@ -608,8 +608,12 @@ function importData(file){
       if (raw && raw.type === 'kb-programme'){
         const pg = cleanProg(raw); if (!pg.weeks.length) throw new Error();
         const had = db.programs.some(x => x.id === pg.id);
-        db.programs = [...db.programs.filter(x => x.id !== pg.id), pg]; db.activeProgram = pg.id; save();
-        tab = 'home'; render(); toast(had ? `Programme ${pg.name} mis à jour` : `Programme ${pg.name} ajouté`); return;
+        db.programs = [...db.programs.filter(x => x.id !== pg.id), pg];
+        // a new programme does not replace the one being followed; it waits in Réglages until "Suivre"
+        const keep = db.activeProgram && db.activeProgram !== pg.id && db.programs.some(x => x.id === db.activeProgram);
+        if (!keep) db.activeProgram = pg.id;
+        save(); tab = keep ? 'settings' : 'home'; render();
+        toast(had ? `Programme ${pg.name} mis à jour` : keep ? `${pg.name} ajouté, prêt pour plus tard` : `Programme ${pg.name} ajouté`); return;
       }
       if (!raw || !Array.isArray(raw.sessions)) throw new Error();
       const d = normalize({...raw, draft:null}), n = d.sessions.length;
@@ -1162,6 +1166,7 @@ document.addEventListener('click', async e => {
     case 'progstart': { const pg = db.programs.find(x => x.id === db.activeProgram); if (!pg) return;
       if (db.draft){ if (!await confirm('Une séance est déjà en cours. La remplacer ?', 'Remplacer')) return; } else closeModal(true);
       unlockAudio(); stopEmom(); db.draft = progSessionDraft(pg, +b.dataset.w, +b.dataset.s); save(); openSession(); break; }
+    case 'progfollow': db.activeProgram = id; save(); tab = 'home'; render(); toast('Programme suivi : ' + (db.programs.find(x => x.id === id)?.name || '')); break;
     case 'progpick': { const pg = db.programs.find(x => x.id === db.activeProgram); if (pg) progPicker(pg); break; }
     case 'proginfo': { const pg = db.programs.find(x => x.id === id); if (pg) modal(`<h3>${esc(pg.name)}</h3><p class="muted small">${esc(pg.source)}</p><p>${esc(pg.intro)}</p>${pg.locked ? `<p class="muted small">🔒 ${esc(pg.locked)}</p>` : ''}`); break; }
     case 'rmprog': if (await confirm('Retirer ce programme ? Tes séances déjà faites restent.', 'Retirer')){ db.programs = db.programs.filter(x => x.id !== id); if (db.activeProgram === id) db.activeProgram = db.programs[0]?.id || null; save(); render(); } break;
