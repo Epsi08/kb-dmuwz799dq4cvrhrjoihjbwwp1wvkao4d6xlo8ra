@@ -107,7 +107,7 @@ textarea.field{min-height:80px;resize:vertical}
 .step button{width:42px;height:46px;font-size:20px;color:var(--accent2)}
 .step input{width:100%;min-width:0;text-align:center;background:transparent;border:0;font-weight:800;font-size:18px;outline:none;padding:0}
 .step .u{font-size:11px;color:var(--muted);margin-right:4px}
-.check{width:42px;height:42px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:20px;color:transparent}
+.check{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:20px;color:transparent}
 .check.on{background:var(--ok);border-color:var(--ok);color:#06210f}
 .check.pop{animation:pop 320ms var(--ease-out)}
 @keyframes pop{0%{transform:scale(.8)}55%{transform:scale(1.12)}100%{transform:scale(1)}}
@@ -188,6 +188,7 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .target{font-size:14px;font-weight:700;color:var(--accent2);margin-bottom:4px}
 .prog-card{margin-top:2px}
 .prog-card .next{margin-top:10px;font-size:15px}
+.kgtag{background:var(--card2);border-radius:99px;padding:10px 14px;font-weight:800;font-size:14px;white-space:nowrap}
 .hidden{display:none!important}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important}
@@ -229,43 +230,46 @@ function blank(){ return {v:1, bells:[12], goal:3, autoRest:true, restDefault:60
 /* Every value coming from storage or an imported file is coerced to the expected type,
    so a hand-edited backup can neither crash render() nor inject markup (ids/numbers are interpolated). */
 const num = (v, d=0) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 1e6 ? n : d; };
+const ts = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 1e12 && n < 1e14 ? n : d; };   // epoch ms (num() caps at 1e6)
 const cleanId = v => String(v ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 40) || uid();
 const str = (v, max=500) => typeof v === 'string' ? v.slice(0, max) : '';
 function cleanEx(ex){ ex = ex && typeof ex === 'object' ? ex : {};
   return {name:str(ex.name,80) || 'Exercice', mode: ex.mode === 'time' ? 'time' : 'reps', weight:num(ex.weight),
-    ...(ex.block ? {block:str(ex.block,80)} : {}), ...(ex.target ? {target:str(ex.target,100)} : {}),
+    ...(ex.block ? {block:str(ex.block,80)} : {}), ...(ex.target ? {target:str(ex.target,100)} : {}), ...(Number.isInteger(ex.bi) ? {bi:int(ex.bi,0,20,0)} : {}),
     sets:(Array.isArray(ex.sets) ? ex.sets : []).slice(0,50).map(x => ({reps:Math.round(num(x?.reps)), secs:Math.round(num(x?.secs)), ...(x && 'done' in x ? {done:!!x.done} : {})}))}; }
 const int = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Math.round(num(v, d))));
 function cleanBlock(b){ b = b && typeof b === 'object' ? b : {};
   const em = b.emom && typeof b.emom === 'object' ? {minutes:int(b.emom.minutes,1,60,20), tasks:(Array.isArray(b.emom.tasks) ? b.emom.tasks : []).slice(0,10).map(t => str(t,120)).filter(Boolean)} : null;
-  return {name:str(b.name,80), note:str(b.note,200), ...(em && em.tasks.length ? {emom:em} : {})}; }
+  return {name:str(b.name,80), note:str(b.note,200), circuit:!!b.circuit, rest:int(b.rest,0,600,90), ...(em && em.tasks.length ? {emom:em} : {})}; }
 function cleanProg(pg){ pg = pg && typeof pg === 'object' ? pg : {};
-  return {id:cleanId(pg.id), name:str(pg.name,80) || 'Programme', source:str(pg.source,120), intro:str(pg.intro,1200), locked:str(pg.locked,400),
+  const name = str(pg.name,80) || 'Programme';
+  return {id: pg.id ? cleanId(pg.id) : ('p' + name.toLowerCase().replace(/[^a-z0-9]/g,'')).slice(0,40), name, source:str(pg.source,120), intro:str(pg.intro,1200), locked:str(pg.locked,400),
     weeks:(Array.isArray(pg.weeks) ? pg.weeks : []).slice(0,20).map(w => ({label:str(w?.label,60), n:int(w?.n,1,8,1),
       sessions:(Array.isArray(w?.sessions) ? w.sessions : []).slice(0,7).map(se => ({code:str(se?.code,4), title:str(se?.title,100),
         blocks:(Array.isArray(se?.blocks) ? se.blocks : []).slice(0,12).map(b => ({...cleanBlock(b),
           ex:(Array.isArray(b?.ex) ? b.ex : []).slice(0,12).map(e => ({name:str(e?.name,80) || 'Exercice', sets:int(e?.sets,1,20,3), reps:int(e?.reps,0,500,0), secs:int(e?.secs,0,3600,0), target:str(e?.target,100), bw:!!e?.bw}))}))}))}))}; }
-const cleanRef = r => r && typeof r === 'object' ? {id:cleanId(r.id), slot:int(r.slot,0,999,0), w:int(r.w,0,99,0), s:int(r.s,0,9,0)} : null;
+const cleanRef = r => r && typeof r === 'object' ? {id:cleanId(r.id), w:int(r.w,0,99,0), s:int(r.s,0,9,0)} : null;
 function normalize(d){
   d = d && typeof d === 'object' ? d : {};
   const out = blank();
   out.bells = (Array.isArray(d.bells) ? d.bells : [12]).map(b => num(b)).filter(b => b > 0 && b < 200);
   if (!out.bells.length) out.bells = [12];
   out.goal = Math.min(7, Math.max(1, Math.round(num(d.goal, 3)) || 3));
-  out.autoRest = d.autoRest !== false; out.restDefault = [30,45,60,90,120].includes(d.restDefault) ? d.restDefault : 60;
-  out.lastExport = num(d.lastExport, 0) || null;
+  out.loudBeep = !!d.loudBeep; out.autoRest = d.autoRest !== false; out.restDefault = [30,45,60,90,120].includes(d.restDefault) ? d.restDefault : 60;
+  out.lastExport = ts(d.lastExport, null);
   out.programs = (Array.isArray(d.programs) ? d.programs : []).slice(0,10).map(cleanProg);
   out.activeProgram = out.programs.some(x => x.id === d.activeProgram) ? d.activeProgram : (out.programs[0]?.id || null);
   out.sessions = (Array.isArray(d.sessions) ? d.sessions : []).filter(x => x && typeof x === 'object').map(x => ({
-    id:cleanId(x.id), start:num(x.start, Date.now()), duration:num(x.duration), title:str(x.title,120), videoUrl:safeUrl(str(x.videoUrl,800)),
+    id:cleanId(x.id), start:ts(x.start, Date.now()), duration:num(x.duration), title:str(x.title,120), videoUrl:safeUrl(str(x.videoUrl,800)),
     exercises:(Array.isArray(x.exercises) ? x.exercises : []).slice(0,40).map(cleanEx), rpe:Math.min(5, Math.round(num(x.rpe))), note:str(x.note,2000),
     ...(x.prog ? {prog:cleanRef(x.prog)} : {})}));
   out.videos = (Array.isArray(d.videos) ? d.videos : []).filter(x => x && typeof x === 'object').map(v => ({
     id:cleanId(v.id), title:str(v.title,120) || 'Vidéo', url:safeUrl(str(v.url,800)), template:(Array.isArray(v.template) ? v.template : []).slice(0,40).map(cleanEx)}));
   if (d.draft && typeof d.draft === 'object'){ const x = d.draft;
-    out.draft = {id:cleanId(x.id), start:num(x.start, Date.now()), lastAct:num(x.lastAct, num(x.start, Date.now())), title:str(x.title,120), videoUrl:str(x.videoUrl,800),
+    out.draft = {id:cleanId(x.id), start:ts(x.start, Date.now()), lastAct:ts(x.lastAct, ts(x.start, Date.now())), title:str(x.title,120), videoUrl:str(x.videoUrl,800),
       exercises:(Array.isArray(x.exercises) ? x.exercises : []).map(cleanEx), rpe:Math.min(5, Math.round(num(x.rpe))), note:str(x.note,2000),
-      blocks:(Array.isArray(x.blocks) ? x.blocks : []).slice(0,12).map(cleanBlock), ...(x.prog ? {prog:cleanRef(x.prog)} : {})}; }
+      blocks:(Array.isArray(x.blocks) ? x.blocks : []).slice(0,12).map(cleanBlock), ...(x.prog ? {prog:cleanRef(x.prog)} : {}),
+      ...(x.emom && typeof x.emom === 'object' ? {emom:{bi:int(x.emom.bi,0,20,0), start:ts(x.emom.start, Date.now()), pausedAt:ts(x.emom.pausedAt, null), pausedMs:num(x.emom.pausedMs,0)}} : {})}; }
   return out;
 }
 let db;   // loaded below, once the helpers it relies on exist
@@ -301,8 +305,10 @@ function exSummary(ex){
   const body = same ? `${sets.length} × ${vals[0]}${unit}` : vals.join(' / ') + unit;
   return `${body}${ex.weight ? ' · ' + ex.weight + ' kg' : ''}`;
 }
+const isMobility = ex => /^mobilit/i.test(ex.block || '');
+const normName = n => String(n).trim().toLowerCase().replace(/\s+/g,' ');
 function sessionVolume(s){ let kg = 0, reps = 0;
-  s.exercises.forEach(ex => ex.sets.forEach(st => { if (st.done && ex.mode !== 'time'){ reps += st.reps||0; kg += (st.reps||0) * (ex.weight||0); } }));
+  s.exercises.forEach(ex => !isMobility(ex) && ex.sets.forEach(st => { if (st.done && ex.mode !== 'time'){ reps += st.reps||0; kg += (st.reps||0) * (ex.weight||0); } }));
   return {kg, reps}; }
 const sameName = (a, b) => String(a).trim().toLowerCase().replace(/\s+/g,' ') === String(b).trim().toLowerCase().replace(/\s+/g,' ');
 function lastFor(name, excludeId){
@@ -334,14 +340,15 @@ function beep(times=3){
 function unlockAudio(){
   try {
     // 'playback' lets the beep play even when the ringer switch is on silent (iOS 17+)
-    if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+    // 'transient' ducks the user's music instead of stopping it; 'playback' also rings with the silent switch on but stops music
+    const want = db.loudBeep ? 'playback' : 'transient';
+    if (navigator.audioSession && navigator.audioSession.type !== want) navigator.audioSession.type = want;
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state !== 'running') actx.resume();   // also covers 'interrupted' after Instagram/YouTube
   } catch(e){}
 }
 document.addEventListener('pointerdown', () => { if (db.draft) unlockAudio(); }, {passive:true});
 function flash(){
-  if (reduceMotion) return;
   const f = document.createElement('div'); f.className = 'flash'; document.body.appendChild(f);
   f.animate([{opacity:0},{opacity:.85},{opacity:0},{opacity:.85},{opacity:0}], {duration:1100, easing:'ease-out'}).finished.then(() => f.remove(), () => f.remove());
 }
@@ -358,7 +365,7 @@ async function keepAwake(on){
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  if (db.draft){ keepAwake(true); unlockAudio(); }
+  if (db.draft){ keepAwake(true); unlockAudio(); if (emom) renderEmom(); }
   if (!$('.sheet') && !$('#modal')) render();          // week strip / goal may be stale
 });
 
@@ -386,12 +393,12 @@ function weekCounts(){
   return {thisWeek, streak};
 }
 function progPicker(pg){
-  const slots = progSlots(pg), done = progDone(pg), cur = slots[Math.min(done, slots.length-1)];
+  const cur = progState(pg).next;
   let body = `<h3>${esc(pg.name)}</h3>`;
   pg.weeks.forEach((w, wi) => {
     body += `<h2>${esc(w.label)}</h2>`;
     w.sessions.forEach((se, si) => {
-      body += `<button class="pick" data-act="progstart" data-w="${wi}" data-s="${si}" data-slot="${done}">Séance ${esc(se.code)} · ${esc(se.title)}${cur && cur.w === wi && cur.s === si ? ' <span class="pill">prochaine</span>' : ''}</button>`;
+      body += `<button class="pick" data-act="progstart" data-w="${wi}" data-s="${si}">Séance ${esc(se.code)} · ${esc(se.title)}${cur && cur.w === wi && cur.s === si ? ' <span class="pill">prochaine</span>' : ''}</button>`;
     });
   });
   if (pg.locked) body += `<p class="muted small" style="margin-top:14px">🔒 ${esc(pg.locked)}</p>`;
@@ -428,15 +435,15 @@ function viewHome(){
   const stale = db.draft && Date.now() - (db.draft.lastAct || db.draft.start) > 4*3600000;
   const pg = db.programs.find(x => x.id === db.activeProgram);
   if (pg){
-    const slots = progSlots(pg), done = progDone(pg), next = slots[done], total = slots.length;
+    const st = progState(pg), slots = st.slots, done = st.consumed, next = st.next, total = st.total;
     const lastWeek = slots.length ? slots[slots.length-1].week : 0;
     html += `<div class="card prog-card">
       <div class="row"><div class="grow"><div class="muted small">${esc(pg.source || 'Programme')}</div><b style="font-size:20px">${esc(pg.name)}</b></div>
         <button class="btn" data-act="proginfo" data-id="${pg.id}" aria-label="À propos">i</button></div>
       <div class="bar" style="margin:12px 0 8px"><i style="width:${total ? Math.min(1, done/total)*100 : 0}%"></i></div>
-      <div class="muted small">${done} / ${total} séances · semaine ${next ? next.week : lastWeek} sur ${lastWeek}${pg.locked ? ' (+ semaines 5-6 à venir)' : ''}</div>
+      <div class="muted small">${done} / ${total} séances · semaine ${next ? next.week : lastWeek} sur ${lastWeek}${pg.locked ? ' (suite à venir)' : ''}</div>
       ${next ? `<div class="next">Prochaine : <b>Séance ${esc(next.code)}</b> · ${esc(next.title)}</div>
-        <div class="row" style="margin-top:12px"><button class="big-btn grow" style="padding:15px;font-size:17px" data-act="progstart" data-w="${next.w}" data-s="${next.s}" data-slot="${done}">▶ Démarrer la séance ${esc(next.code)}</button>
+        <div class="row" style="margin-top:12px"><button class="big-btn grow" style="padding:15px;font-size:17px" data-act="progstart" data-w="${next.w}" data-s="${next.s}">▶ Démarrer la séance ${esc(next.code)}</button>
         <button class="btn" style="padding:15px" data-act="progpick">Autre</button></div>`
       : `<div class="next">Tu as fini toutes les séances disponibles 🎉 ${pg.locked ? 'La suite s’ajoutera quand elle sera débloquée.' : 'Recommence le cycle plus lourd !'}</div>
         <button class="btn full" style="margin-top:10px" data-act="progpick">Refaire une séance</button>`}
@@ -502,7 +509,7 @@ function openDetail(id){
   if (s.note) body += `<p class="muted" style="white-space:pre-wrap">${esc(s.note)}</p>`;
   body += `<div class="row" style="margin-top:14px">
     <button class="btn accent grow" data-act="redo" data-id="${s.id}">↻ Refaire</button>
-    <button class="btn grow" data-act="savevideo" data-id="${s.id}">★ Garder comme vidéo</button></div>
+    ${s.prog ? '' : `<button class="btn grow" data-act="savevideo" data-id="${s.id}">★ Garder comme vidéo</button>`}</div>
     <button class="btn danger full" style="margin-top:10px" data-act="delete" data-id="${s.id}">Supprimer la séance</button>`;
   modal(body);
 }
@@ -531,7 +538,9 @@ function viewStats(){
   // records per exercise
   const rec = {};
   db.sessions.forEach(s => s.exercises.forEach(ex => {
-    const r = rec[ex.name] || (rec[ex.name] = {mode:ex.mode, best:0, bestW:0, total:0, n:0});
+    if (isMobility(ex)) return;
+    const key = normName(ex.name);
+    const r = rec[key] || (rec[key] = {name:ex.name, mode:ex.mode, best:0, bestW:0, total:0, n:0});
     ex.sets.forEach(st => { if (!st.done) return; const v = setVal(ex, st); r.total += v;
       if ((ex.weight||0) > r.bestW || ((ex.weight||0) === r.bestW && v > r.best)){ r.bestW = ex.weight||0; r.best = v; } });
     if (ex.sets.some(st => st.done)) r.n++;
@@ -561,6 +570,10 @@ function viewSettings(){
   </div>
   <h2>Mes programmes</h2><div class="card">
     ${db.programs.length ? db.programs.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><b>${esc(x.name)}</b><div class="muted small">${esc(x.source)} · ${progDone(x)} / ${progSlots(x).length} séances</div></div><button class="btn danger" data-act="rmprog" data-id="${x.id}">✕</button></div>`).join('') : '<p class="muted small" style="margin:0">Aucun programme. Importe un fichier programme avec le bouton Importer ci-dessous.</p>'}
+  </div>
+  <div class="card row">
+    <div class="grow"><b>Bips même en mode silencieux</b><div class="muted small">Coupe ta musique pendant les bips. Sinon le son baisse juste un instant.</div></div>
+    <button class="btn ${db.loudBeep ? 'accent' : ''}" data-act="loudbeep">${db.loudBeep ? 'Oui' : 'Non'}</button>
   </div>
   <h2>Mes kettlebells</h2><div class="card">
     <div class="bells">${bells.map(b => `<button data-act="rmbell" data-w="${b}">${b} kg ✕</button>`).join('')}</div>
@@ -632,19 +645,37 @@ function progSlots(pg){   // ordered list of every planned session: week group �
   pg.weeks.forEach((w, wi) => { for (let k = 0; k < w.n; k++, week++) w.sessions.forEach((se, si) => out.push({w:wi, s:si, week, code:se.code, title:se.title, label:w.label})); });
   return out;
 }
-function progDone(pg){ return db.sessions.filter(x => x.prog && x.prog.id === pg.id).length; }
-function progSessionDraft(pg, w, s, slot){
+function progState(pg){
+  const slots = progSlots(pg), left = {};
+  db.sessions.filter(x => x.prog && x.prog.id === pg.id && x.exercises.some(e => e.sets.some(st => st.done)))
+    .forEach(x => { const k = x.prog.w + ':' + x.prog.s; left[k] = (left[k] || 0) + 1; });
+  let consumed = 0, next = null;
+  for (const sl of slots){ const k = sl.w + ':' + sl.s;
+    if (left[k] > 0){ left[k]--; consumed++; } else if (!next) next = sl; }
+  return {slots, total:slots.length, consumed, next};
+}
+function progDone(pg){ return progState(pg).consumed; }
+function lastProgEx(pg, w, s, bi, name){
+  for (const x of [...db.sessions].sort((a,b) => b.start - a.start)){
+    if (!x.prog || x.prog.id !== pg.id || x.prog.w !== w || x.prog.s !== s) continue;
+    const ex = x.exercises.find(e => e.bi === bi && sameName(e.name, name)) || x.exercises.find(e => sameName(e.name, name) && e.block === pg.weeks[w].sessions[s].blocks[bi]?.name);
+    if (ex && ex.sets.some(st => st.done)) return ex;
+  }
+  return null;
+}
+function progSessionDraft(pg, w, s){
   const se = pg.weeks[w].sessions[s];
-  const d = {id:uid(), start:Date.now(), title:`${pg.name} · ${se.code} · ${se.title}`, videoUrl:'', exercises:[], rpe:0, note:'', blocks:[], prog:{id:pg.id, slot, w, s}};
-  se.blocks.forEach(b => {
-    d.blocks.push({name:b.name, note:b.note, ...(b.emom ? {emom:b.emom} : {})});
+  const d = {id:uid(), start:Date.now(), title:`${pg.name} · ${se.code} · ${se.title}`, videoUrl:'', exercises:[], rpe:0, note:'', blocks:[], prog:{id:pg.id, w, s}};
+  se.blocks.forEach((b, bi) => {
+    d.blocks.push({name:b.name, note:b.note, circuit:b.circuit, rest:b.rest, ...(b.emom ? {emom:b.emom} : {})});
     b.ex.forEach(e => {
-      const last = lastFor(e.name), time = e.secs > 0 && !e.reps;
-      // same number of planned sets as last time → keep last time's reps (progression), else the plan's lower bound
-      const sameShape = last && last.ex.sets.length === e.sets && last.ex.mode === (time ? 'time' : 'reps');
-      const sets = sameShape ? last.ex.sets.map(x => ({reps:x.reps||0, secs:x.secs||0, done:false}))
-                             : Array.from({length:e.sets}, () => ({reps:e.reps, secs:e.secs, done:false}));
-      d.exercises.push({name:e.name, mode:time ? 'time' : 'reps', weight: e.bw ? 0 : (last ? last.ex.weight : defaultBell()), sets, block:b.name, target:e.target});
+      const time = e.secs > 0 && !e.reps;
+      // Same planned session done before → keep its sets and reps (that is the progression).
+      // Otherwise the plan's lower bound; the weight still follows the last time the move was done anywhere.
+      const mine = lastProgEx(pg, w, s, bi, e.name), any = lastFor(e.name);
+      const sets = mine ? mine.sets.map(x => ({reps:x.reps||0, secs:x.secs||0, done:false}))
+                        : Array.from({length:e.sets}, () => ({reps:e.reps, secs:e.secs, done:false}));
+      d.exercises.push({name:e.name, mode:time ? 'time' : 'reps', weight: e.bw ? 0 : (mine ? mine.weight : any ? any.ex.weight : defaultBell()), sets, block:b.name, bi, target:e.target});
     });
   });
   return d;
@@ -654,12 +685,13 @@ function startSession(base){ unlockAudio(); db.draft = newDraft(base); save(); o
 function openSession(){
   keepAwake(true);
   renderSession();
+  if (db.draft?.emom && !emom) resumeEmom(false);
   if (!reduceMotion) $('.sheet').animate([{transform:'translateY(100%)'},{transform:'translateY(0)'}], {duration:460, easing:'cubic-bezier(.32,.72,0,1)'});
   clearInterval(clockTimer);
   clockTimer = setInterval(() => { const c = $('#sclock'); if (c && db.draft) c.textContent = fmtDur((Date.now()-db.draft.start)/1000); const f = $('#fclock'); if (f && db.draft) f.textContent = fmtDur((Date.now()-db.draft.start)/1000); }, 1000);
 }
 function closeSession(){
-  clearInterval(clockTimer); if (!db.draft) stopEmom(); focus = null; $('#focus')?.remove();
+  clearInterval(clockTimer); if (!db.draft){ clearInterval(emomTimer); emom = null; $('#emom')?.remove(); } focus = null; $('#focus')?.remove();
   if (!db.draft){ stopRest(); keepAwake(false); }
   render(); document.body.style.overflow = '';
   const sh = $('.sheet');
@@ -685,19 +717,32 @@ function renderSession(keepScroll){
         <span id="vplay">${safeUrl(d.videoUrl) ? `<a class="btn accent" href="${esc(d.videoUrl)}" target="_blank" rel="noopener">▶︎</a>` : ''}</span>
       </div>`;
   if (d.exercises.some(ex => ex.sets.length)) html += `<button class="focus-btn" data-act="focus">⛶ Mode focus : une série à la fois</button>`;
-  let curBlock = null;
+  let curBlock = -1;
   d.exercises.forEach((ex, i) => {
     const last = lastFor(ex.name, d.id);
     const unit = ex.mode === 'time' ? 's' : 'reps';
-    if (ex.block && ex.block !== curBlock){
-      curBlock = ex.block;
-      const bi = (d.blocks||[]).findIndex(b => b.name === ex.block), b = d.blocks?.[bi];
-      html += `<div class="blockh"><div class="grow"><b>${esc(ex.block)}</b>${b?.note ? `<span>${esc(b.note)}</span>` : ''}</div>
-        ${b?.emom ? `<button class="btn accent" data-act="emom" data-b="${bi}">⏱ EMOM ${b.emom.minutes} min</button>` : ''}</div>`;
+    const planned = Number.isInteger(ex.bi), key = planned ? ex.bi : (d.blocks?.length ? 'extra' : -1);
+    if (key !== curBlock && key !== -1){
+      curBlock = key;
+      const b = planned ? d.blocks?.[ex.bi] : null;
+      html += `<div class="blockh"><div class="grow"><b>${esc(planned ? ex.block : 'Exercices ajoutés')}</b>${b?.note ? `<span>${esc(b.note)}</span>` : ''}</div>
+        ${b?.emom ? `<button class="btn accent" data-act="emom" data-b="${ex.bi}">⏱ EMOM ${b.emom.minutes} min</button>` : ''}</div>`;
+    }
+    if (planned && d.blocks?.[ex.bi]?.emom){   // EMOM exercise: one compact card, one reps setting for every minute
+      const doneN = ex.sets.filter(x => x.done).length, v = ex.sets[0]?.[ex.mode==='time'?'secs':'reps'] || 0;
+      html += `<div class="ex" data-ex="${i}"><div class="ex-head"><div class="ex-name">${esc(ex.name)}</div><span class="pill">${doneN} / ${ex.sets.length} min</span></div>
+        ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}
+        <div class="ex-last">${last ? `Dernière fois : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
+        <div class="row" style="margin-top:6px"><div class="step grow"><button data-act="allreps" data-ex="${i}" data-d="-1">−</button><input readonly value="${v}"><span class="u">${unit} / min</span><button data-act="allreps" data-ex="${i}" data-d="1">+</button></div>
+          <span class="kgtag">${ex.weight ? ex.weight + ' kg' : 'sans charge'}</span></div>
+        <div class="bells" style="margin-top:10px"><button class="${!ex.weight?'on':''}" data-act="weight" data-ex="${i}" data-w="0">Sans</button>
+          ${[...new Set([...bells, ex.weight].filter(Boolean))].sort((a,b)=>a-b).map(w => `<button class="${ex.weight===w?'on':''}" data-act="weight" data-ex="${i}" data-w="${w}">${w} kg</button>`).join('')}</div>
+        <p class="muted small" style="margin:10px 0 0">Les minutes se cochent toutes seules avec le minuteur EMOM.</p></div>`;
+      return;
     }
     html += `<div class="ex" data-ex="${i}">
       <div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>
-        <div class="seg"><button class="${ex.mode!=='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="reps">Reps</button><button class="${ex.mode==='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="time">Temps</button></div></div>
+        ${planned ? '' : `<div class="seg"><button class="${ex.mode!=='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="reps">Reps</button><button class="${ex.mode==='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="time">Temps</button></div>`}</div>
       ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}
       <div class="ex-last">${last ? `Dernière fois (${fmtShort(last.when)}) : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
       <div class="bells" style="margin-bottom:8px">
@@ -714,7 +759,7 @@ function renderSession(keepScroll){
     });
     html += `<div class="ex-actions"><button class="btn" data-act="addset" data-ex="${i}">＋ Série</button>
       ${ex.sets.length ? `<button class="btn" data-act="rmset" data-ex="${i}">− Série</button>` : ''}
-      <span class="grow"></span><button class="btn danger" data-act="rmex" data-ex="${i}">Retirer</button></div></div>`;
+      <span class="grow"></span>${ex.mode === 'time' ? `<button class="btn" data-act="effort" data-ex="${i}">▶ ${ex.sets.find(x => !x.done)?.secs || ex.sets[0]?.secs || 30} s</button>` : ''}${planned ? '' : `<button class="btn danger" data-act="rmex" data-ex="${i}">Retirer</button>`}</div></div>`;
   });
   html += `<button class="big-btn" style="background:var(--card2);color:var(--text);box-shadow:none" data-act="addex">＋ Ajouter un exercice</button>
     <h2>Chrono de repos</h2><div class="chips">${[30,45,60,90,120].map(t=>`<button data-act="rest" data-t="${t}">${t<60?t+' s':(t/60)+' min'}</button>`).join('')}</div>
@@ -749,8 +794,21 @@ function addExercise(name, mode){
 
 /* ---------- focus mode: one set at a time ---------- */
 let focus = null;   // {i, j} = exercise / set shown, or {done:true}
-function allSets(){ const out = []; db.draft.exercises.forEach((ex,i) => ex.sets.forEach((s,j) => out.push({i,j}))); return out; }
-const isDone = p => db.draft.exercises[p.i].sets[p.j].done;
+function allSets(){
+  const d = db.draft, out = [], seen = new Set();
+  d.exercises.forEach((ex, i) => {
+    if (!Number.isInteger(ex.bi)){ ex.sets.forEach((s, j) => out.push({i, j})); return; }
+    if (seen.has(ex.bi)) return; seen.add(ex.bi);
+    const b = d.blocks?.[ex.bi], idx = d.exercises.map((e, k) => e.bi === ex.bi ? k : -1).filter(k => k >= 0);
+    if (b?.emom){ out.push({emom:ex.bi}); return; }
+    if (b?.circuit){ const rounds = Math.max(...idx.map(k => d.exercises[k].sets.length));
+      for (let r = 0; r < rounds; r++) idx.forEach(k => { if (d.exercises[k].sets[r]) out.push({i:k, j:r}); }); }
+    else idx.forEach(k => d.exercises[k].sets.forEach((s, j) => out.push({i:k, j})));
+  });
+  return out;
+}
+const isDone = p => p.emom !== undefined ? db.draft.exercises.filter(e => e.bi === p.emom).every(e => e.sets.every(s => s.done)) : db.draft.exercises[p.i].sets[p.j].done;
+const samePos = (a, b) => a && b && a.i === b.i && a.j === b.j && a.emom === b.emom;
 function openFocus(){
   const list = allSets(); if (!list.length) return;
   focus = list.find(p => !isDone(p)) || {done:true};
@@ -771,14 +829,26 @@ function renderFocus(enter){
       <div class="nav"><button data-act="focusclose">Revoir</button><button class="go" data-act="focusfinish">Terminer la séance</button></div>`;
     return;
   }
+  const idx = list.findIndex(p => samePos(p, focus));
+  if (focus.emom !== undefined){
+    const b = d.blocks[focus.emom], exs = d.exercises.filter(e => e.bi === focus.emom);
+    el.innerHTML = `<div class="top"><button class="btn" data-act="focusclose" aria-label="Fermer">✕</button><div class="where">${esc(b.name)}</div>
+        <span class="clock" id="fclock" style="font-size:17px">${fmtDur((Date.now()-d.start)/1000)}</span></div>${bar}
+      <div class="mid"><div class="exname">EMOM ${b.emom.minutes} minutes</div>
+        <div class="muted" style="max-width:30ch">${b.emom.tasks.map((t, k) => `Minute ${k+1} : ${esc(t)}`).join('<br>')}</div>
+        <div class="muted small" style="margin-top:8px">${exs.map(e => esc(e.name) + ' · ' + (e.weight ? e.weight + ' kg' : 'sans charge')).join('<br>')}</div></div>
+      <div class="nav"><button data-act="fprev" ${idx<=0?'disabled style="opacity:.4"':''}>← Préc.</button>
+        <button class="go" data-act="${isDone(focus) ? 'fnext' : 'femom'}">${isDone(focus) ? 'Suivant →' : '⏱ Lancer l’EMOM'}</button></div>`;
+    return;
+  }
   const ex = d.exercises[focus.i], st = ex.sets[focus.j], time = ex.mode === 'time';
-  const last = lastFor(ex.name, d.id), idx = list.findIndex(p => p.i === focus.i && p.j === focus.j);
+  const last = lastFor(ex.name, d.id);
   el.innerHTML = `<div class="top"><button class="btn" data-act="focusclose" aria-label="Fermer">✕</button>
       <div class="where">Exercice ${focus.i+1}/${d.exercises.length} · Série ${focus.j+1}/${ex.sets.length}</div>
       <span class="clock" id="fclock" style="font-size:17px">${fmtDur((Date.now()-d.start)/1000)}</span></div>
     ${bar}
     <div class="mid">
-      ${ex.block ? `<div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(ex.block)}</div>` : ''}
+      ${ex.block ? `<div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(ex.block)}${d.blocks?.[ex.bi]?.circuit ? ` · tour ${focus.j+1}` : ''}</div>` : ''}
       <div class="exname">${esc(ex.name)}</div>
       ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}
       ${last ? `<div class="muted small">Dernière fois : ${esc(exSummary(last.ex))}</div>` : ''}
@@ -786,17 +856,17 @@ function renderFocus(enter){
       <div class="unit">${time ? 'secondes' : 'répétitions'}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>
       <div class="adj"><button data-act="fdec" aria-label="Moins">−</button><span class="kg">${ex.weight ? ex.weight + ' kg' : 'Sans charge'}</span><button data-act="finc" aria-label="Plus">+</button></div>
     </div>
-    <div class="chips" style="justify-content:center;margin-bottom:12px">${[30,45,60,90].map(t=>`<button data-act="rest" data-t="${t}">Repos ${t<60?t+' s':(t/60)+' min'}</button>`).join('')}</div>
+    <div class="chips" style="justify-content:center;margin-bottom:12px">${time ? `<button data-act="effort" data-ex="${focus.i}">▶ Lancer ${st.secs} s</button>` : ''}${[30,60,90].map(t=>`<button data-act="rest" data-t="${t}">Repos ${t<60?t+' s':(t/60)+' min'}</button>`).join('')}</div>
     <div class="nav"><button data-act="fprev" ${idx<=0?'disabled style="opacity:.4"':''}>← Préc.</button>
       <button class="go" data-act="fnext">${st.done ? 'Suivante →' : 'Série faite ✓'}</button></div>`;
   if (enter && !reduceMotion) el.animate([{opacity:0, transform:'scale(.97)'},{opacity:1, transform:'none'}], {duration:220, easing:'cubic-bezier(.23,1,.32,1)'});
 }
 function focusStep(dir){
   if (!focus || focus.done || !db.draft) return;
-  const list = allSets(), idx = list.findIndex(p => p.i === focus.i && p.j === focus.j);
+  const list = allSets(), idx = list.findIndex(p => samePos(p, focus));
   if (dir > 0){
-    const st = db.draft.exercises[focus.i].sets[focus.j];
-    if (!st.done){ st.done = true; save(); if (navigator.vibrate) navigator.vibrate(30); if (db.autoRest) startRest(db.restDefault || 60); }
+    if (focus.emom === undefined){ const st = db.draft.exercises[focus.i].sets[focus.j];
+      if (!st.done){ st.done = true; save(); if (navigator.vibrate) navigator.vibrate(30); restAfterTick(focus.i, focus.j); } }
     focus = list.slice(idx+1).find(p => !isDone(p)) || list.find(p => !isDone(p)) || {done:true};
   } else if (idx > 0) focus = list[idx-1];
   renderFocus();
@@ -807,10 +877,28 @@ let emom = null, emomTimer = null;
 function startEmom(bi){
   const b = db.draft?.blocks?.[bi]; if (!b?.emom) return;
   unlockAudio(); stopRest();
-  emom = {start:Date.now(), pausedAt:null, pausedMs:0, minutes:b.emom.minutes, tasks:b.emom.tasks, name:b.name, lastMin:-1, warned:-1, done:false};
-  keepAwake(true); clearInterval(emomTimer); emomTimer = setInterval(renderEmom, 200); renderEmom(true);
+  db.draft.emom = {bi, start:Date.now() + 10000, pausedAt:null, pausedMs:0};   // 10 s to get ready
+  save(); resumeEmom(true);
 }
-function stopEmom(){ clearInterval(emomTimer); emom = null; $('#emom')?.remove(); }
+function resumeEmom(enter){
+  const st = db.draft?.emom, b = st && db.draft.blocks?.[st.bi]; if (!b?.emom) return;
+  emom = {...st, minutes:b.emom.minutes, tasks:b.emom.tasks, name:b.name, lastMin:null, warned:-1, done:false, lastSave:0};
+  $('#emom')?.remove();
+  keepAwake(true).then(() => { const w = $('#em-warn'); if (w && !wake) w.classList.remove('hidden'); });
+  clearInterval(emomTimer); emomTimer = setInterval(renderEmom, 200); renderEmom(enter);
+}
+function stopEmom(){
+  clearInterval(emomTimer); emom = null; $('#emom')?.remove();
+  if (db.draft?.emom){ delete db.draft.emom; save(); }
+}
+/* tick the EMOM block's sets for the minutes actually done (no rest timer, no beeps) */
+function emomAutoTick(minutesDone){
+  const st = db.draft?.emom; if (!st) return;
+  const b = db.draft.blocks[st.bi], frac = Math.min(1, minutesDone / b.emom.minutes);
+  db.draft.exercises.filter(e => e.bi === st.bi).forEach(e => { const k = Math.round(e.sets.length * frac); e.sets.forEach((x, j) => { if (j < k) x.done = true; }); });
+  save();
+}
+function emomMinutesDone(){ if (!emom) return 0; const t = ((emom.pausedAt || Date.now()) - emom.start - emom.pausedMs) / 1000; return Math.max(0, Math.min(emom.minutes, Math.floor(t / 60))); }
 function renderEmom(enter){
   if (!emom) return;
   let el = $('#emom');
@@ -818,37 +906,77 @@ function renderEmom(enter){
     el = document.createElement('div'); el.id = 'emom'; el.className = 'focus'; document.body.appendChild(el);
     el.innerHTML = `<div class="top"><button class="btn" data-act="emomstop" aria-label="Arrêter">✕</button><div class="where" id="em-where"></div><span style="width:44px"></span></div>
       <div class="prog"><i id="em-bar"></i></div>
+      <div id="em-warn" class="banner hidden" style="margin:0 0 6px">📱 L’écran peut se verrouiller : mets Réglages › Luminosité › Verrouillage auto sur « Jamais » pendant l’EMOM.</div>
+      <button id="em-sound" class="banner hidden" data-act="emomsound" style="margin:0 0 6px;width:100%">🔈 Son coupé : touche ici pour le réactiver</button>
       <div class="mid"><div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(emom.name)}</div>
         <div class="exname" id="em-task" style="font-size:30px;max-width:20ch"></div>
         <div class="giant" id="em-left" style="font-size:min(36vw,170px)"></div>
-        <div class="unit">avant la minute suivante</div>
-        <div class="muted" id="em-next" style="margin-top:14px;font-weight:600"></div></div>
-      <div class="nav"><button data-act="emompause" id="em-pause">Pause</button><button class="go" data-act="emomstop">Terminer l’EMOM</button></div>`;
+        <div class="unit" id="em-unit">avant la minute suivante</div>
+        <div class="muted" id="em-next" style="margin-top:14px;font-weight:600"></div>
+        <div id="em-adjust" style="width:100%"></div></div>
+      <p class="muted small" id="em-tip" style="text-align:center;margin:0 0 10px">Garde l’app ouverte : si tu passes sur une autre app, les bips s’arrêtent.</p>
+      <div class="nav"><button data-act="emompause" id="em-pause">Pause</button><button class="go" data-act="emomstop" id="em-end">Terminer l’EMOM</button></div>`;
     if (enter && !reduceMotion) el.animate([{opacity:0, transform:'scale(.97)'},{opacity:1, transform:'none'}], {duration:220, easing:'cubic-bezier(.23,1,.32,1)'});
   }
+  $('#em-sound', el).classList.toggle('hidden', !actx || actx.state === 'running');
   const now = emom.pausedAt || Date.now();
-  const t = Math.max(0, (now - emom.start - emom.pausedMs) / 1000);
+  const t = (now - emom.start - emom.pausedMs) / 1000;
+  if (t < 0){   // get-ready countdown
+    $('#em-where', el).textContent = `${emom.minutes} minutes`;
+    $('#em-task', el).textContent = 'Prépare-toi : ' + emom.tasks[0];
+    $('#em-left', el).textContent = emom.pausedAt ? '⏸' : Math.ceil(-t);
+    $('#em-unit', el).textContent = 'secondes avant le départ';
+    $('#em-next', el).textContent = '';
+    $('#em-bar', el).style.width = '0%';
+    $('#em-pause', el).textContent = emom.pausedAt ? 'Reprendre' : 'Pause';
+    if (Math.ceil(-t) === 3 && emom.warned !== -2){ emom.warned = -2; beep(1); }
+    return;
+  }
   const m = Math.floor(t / 60), left = 60 - Math.floor(t % 60);
   if (m >= emom.minutes){
-    if (!emom.done){ emom.done = true; beep(3); flash(); clearInterval(emomTimer); }
+    if (!emom.done){
+      emom.done = true; beep(3); flash(); clearInterval(emomTimer);
+      emomAutoTick(emom.minutes);
+      const d = db.draft, exs = d.exercises.map((e, k) => ({e, k})).filter(o => o.e.bi === emom.bi);
+      $('#em-adjust', el).innerHTML = `<p class="muted small" style="margin:18px 0 8px">Séries cochées. Ajuste tes reps par minute :</p>` + exs.map(({e, k}) =>
+        `<div class="row" style="margin-bottom:8px"><div class="grow" style="text-align:left;font-weight:700">${esc(e.name)}</div>
+          <div class="step" style="width:150px"><button data-act="allreps" data-ex="${k}" data-d="-1">−</button><input readonly id="em-r${k}" value="${e.sets[0]?.[e.mode==='time'?'secs':'reps'] || 0}"><button data-act="allreps" data-ex="${k}" data-d="1">+</button></div></div>`).join('');
+      delete d.emom; save();
+    }
     $('#em-where', el).textContent = `${emom.minutes} / ${emom.minutes} minutes`;
-    $('#em-task', el).textContent = 'EMOM terminé 💪'; $('#em-left', el).textContent = '✓';
-    $('#em-next', el).textContent = 'Note tes reps dans la séance.'; $('#em-bar', el).style.width = '100%';
-    $('#em-pause', el).style.visibility = 'hidden'; return;
+    $('#em-task', el).textContent = 'EMOM terminé 💪'; $('#em-left', el).textContent = '✓'; $('#em-unit', el).textContent = '';
+    $('#em-next', el).textContent = ''; $('#em-tip', el).textContent = ''; $('#em-bar', el).style.width = '100%';
+    $('#em-pause', el).style.visibility = 'hidden'; $('#em-end', el).textContent = 'Retour à la séance';
+    return;
   }
-  if (m !== emom.lastMin){ if (emom.lastMin >= 0){ beep(2); flash(); } emom.lastMin = m; }
+  if (m !== emom.lastMin){
+    if (emom.lastMin !== null || m === 0){ beep(2); flash(); }
+    emom.lastMin = m;
+    if (db.draft){ db.draft.lastAct = Date.now(); save(); }   // keeps the session duration honest
+  }
   if (left === 3 && emom.warned !== m){ emom.warned = m; beep(1); }
   const task = emom.tasks[m % emom.tasks.length], next = emom.tasks[(m+1) % emom.tasks.length];
   $('#em-where', el).textContent = `Minute ${m+1} / ${emom.minutes}`;
   $('#em-task', el).textContent = task;
   $('#em-left', el).textContent = emom.pausedAt ? '⏸' : left;
+  $('#em-unit', el).textContent = 'avant la minute suivante';
   $('#em-next', el).textContent = m+1 < emom.minutes ? `Ensuite : ${next}` : 'Dernière minute !';
   $('#em-bar', el).style.width = `${t / (emom.minutes*60) * 100}%`;
   $('#em-pause', el).textContent = emom.pausedAt ? 'Reprendre' : 'Pause';
 }
-
 /* rest timer */
-function startRest(t){ unlockAudio(); rest = {end: Date.now() + t*1000, total:t, ring:false}; tickRest(); }
+function startRest(t, label){ unlockAudio(); rest = {end: Date.now() + t*1000, total:t, ring:false, label:label || 'Repos'}; tickRest(); }
+/* After a set is ticked: planned blocks decide (mobility: no rest; circuit: rest only once the round is complete) */
+function restAfterTick(i, j){
+  if (!db.autoRest || !db.draft) return;
+  const d = db.draft, ex = d.exercises[i];
+  if (!Number.isInteger(ex.bi)) return startRest(db.restDefault || 60);
+  const b = d.blocks?.[ex.bi]; if (!b || b.emom || !b.rest) return;
+  if (b.circuit){
+    const mates = d.exercises.filter(e => e.bi === ex.bi);
+    if (mates.every(e => !e.sets[j] || e.sets[j].done)) startRest(b.rest);   // round j finished
+  } else startRest(b.rest);
+}
 function stopRest(){
   rest = null; clearInterval(window._restTimer);
   const el = $('#resttimer'); if (!el) return;
@@ -865,7 +993,7 @@ function renderRest(){
   const state = rest.ring ? 'go' : 'run';
   if (el.dataset.state !== state){          // rebuild only on state change so taps on +15 s / ✕ are never lost
     el.dataset.state = state; el.classList.toggle('go', rest.ring);
-    el.innerHTML = `<div class="clock" id="restclock"></div><div class="grow small">${rest.ring ? 'C’est reparti 💪' : 'Repos'}</div>
+    el.innerHTML = `<div class="clock" id="restclock"></div><div class="grow small">${rest.ring ? (rest.label === 'Repos' ? 'C’est reparti 💪' : 'Terminé ✓') : esc(rest.label)}</div>
       ${rest.ring ? '' : `<button class="btn" data-act="restplus">+15 s</button>`}<button class="btn" data-act="reststop">✕</button>`;
   }
   $('#restclock', el).textContent = rest.ring ? 'GO !' : fmtDur(left);
@@ -982,7 +1110,10 @@ document.addEventListener('click', async e => {
     case 'askno': closeModal(); break;
     case 'redo': { const s = db.sessions.find(x=>x.id===id);
       if (db.draft){ if (!await confirm('Une séance est déjà en cours. La remplacer ?', 'Remplacer')) return; } else closeModal(true);
-      startSession(s); break; }
+      const pg = s?.prog && db.programs.find(x => x.id === s.prog.id);
+      if (pg && pg.weeks[s.prog.w]?.sessions[s.prog.s]){ unlockAudio(); stopEmom(); db.draft = progSessionDraft(pg, s.prog.w, s.prog.s); save(); openSession(); }
+      else startSession(s);
+      break; }
     case 'fromvideo': { const v = db.videos.find(x=>x.id===id); if (db.draft && !await confirm('Une séance est déjà en cours. La remplacer ?', 'Remplacer')) return; startSession(v); if (safeUrl(v.url)) toast('Touche ▶︎ pour ouvrir la vidéo'); break; }
     case 'detail': openDetail(id); break;
     case 'delete': if (await ask('Supprimer définitivement cette séance ?', 'Supprimer')){ db.sessions = db.sessions.filter(x=>x.id!==id); save(); closeModal(); render(); toast('Séance supprimée'); } break;
@@ -1007,7 +1138,7 @@ document.addEventListener('click', async e => {
     case 'inc': case 'dec': upd(d => { const ex = d.exercises[i], s = ex.sets[j], k = ex.mode==='time' ? 'secs' : 'reps', step = ex.mode==='time' ? 5 : 1;
       s[k] = Math.max(0, (s[k]||0) + (a==='inc' ? step : -step)); }); break;
     case 'check': { justChecked = i+':'+j; let now = false; upd(d => { const s = d.exercises[i].sets[j]; s.done = !s.done; now = s.done; }); justChecked = null;
-      if (now){ if (navigator.vibrate) navigator.vibrate(30); if (db.autoRest) startRest(db.restDefault || 60); } break; }
+      if (now){ if (navigator.vibrate) navigator.vibrate(30); restAfterTick(i, j); } break; }
     case 'addset': upd(d => { const ex = d.exercises[i], p = ex.sets[ex.sets.length-1]; ex.sets.push({reps:p?.reps ?? 10, secs:p?.secs ?? 30, done:false}); }); break;
     case 'rmset': { const sets = db.draft.exercises[i].sets; if (sets[sets.length-1]?.done && !await confirm('La dernière série est déjà cochée. La supprimer ?', 'Supprimer')) return; upd(d => { d.exercises[i].sets.pop(); }); break; }
     case 'rmex': if (await confirm(`Retirer « ${db.draft.exercises[i].name} » de la séance ?`, 'Retirer')) upd(d => { d.exercises.splice(i,1); }); break;
@@ -1016,11 +1147,21 @@ document.addEventListener('click', async e => {
     case 'reststop': stopRest(); break;
     case 'finish': finishModal(); break;
     case 'emom': startEmom(+b.dataset.b); break;
-    case 'emomstop': stopEmom(); break;
-    case 'emompause': if (emom){ if (emom.pausedAt){ emom.pausedMs += Date.now() - emom.pausedAt; emom.pausedAt = null; } else emom.pausedAt = Date.now(); renderEmom(); } break;
+    case 'emomstop': { const wasDone = emom?.done, m = emomMinutesDone();
+      if (emom && !wasDone && m > 0) emomAutoTick(m);
+      stopEmom(); if (focus) renderFocus(); renderSession(true); break; }
+    case 'emomsound': unlockAudio(); setTimeout(renderEmom, 100); break;
+    case 'femom': { const bi = focus?.emom; if (bi !== undefined) startEmom(bi); break; }
+    case 'effort': { const ex = db.draft?.exercises[i]; if (ex) startRest(ex.sets.find(x => !x.done)?.secs || ex.sets[0]?.secs || 30, 'Effort : ' + ex.name); break; }
+    case 'allreps': { const ex = db.draft?.exercises[i]; if (!ex) return; const k = ex.mode==='time' ? 'secs' : 'reps', step = ex.mode==='time' ? 5 : 1;
+      const v = Math.max(0, (ex.sets[0]?.[k] || 0) + (+b.dataset.d) * step); ex.sets.forEach(x => x[k] = v); save();
+      const r = $('#em-r' + i); if (r) r.value = v; else renderSession(true); break; }
+    case 'loudbeep': db.loudBeep = !db.loudBeep; save(); render(); break;
+    case 'emompause': if (emom){ if (emom.pausedAt){ emom.pausedMs += Date.now() - emom.pausedAt; emom.pausedAt = null; } else emom.pausedAt = Date.now();
+      if (db.draft?.emom){ db.draft.emom.pausedAt = emom.pausedAt; db.draft.emom.pausedMs = emom.pausedMs; save(); } renderEmom(); } break;
     case 'progstart': { const pg = db.programs.find(x => x.id === db.activeProgram); if (!pg) return;
       if (db.draft){ if (!await confirm('Une séance est déjà en cours. La remplacer ?', 'Remplacer')) return; } else closeModal(true);
-      unlockAudio(); db.draft = progSessionDraft(pg, +b.dataset.w, +b.dataset.s, +b.dataset.slot); save(); openSession(); break; }
+      unlockAudio(); stopEmom(); db.draft = progSessionDraft(pg, +b.dataset.w, +b.dataset.s); save(); openSession(); break; }
     case 'progpick': { const pg = db.programs.find(x => x.id === db.activeProgram); if (pg) progPicker(pg); break; }
     case 'proginfo': { const pg = db.programs.find(x => x.id === id); if (pg) modal(`<h3>${esc(pg.name)}</h3><p class="muted small">${esc(pg.source)}</p><p>${esc(pg.intro)}</p>${pg.locked ? `<p class="muted small">🔒 ${esc(pg.locked)}</p>` : ''}`); break; }
     case 'rmprog': if (await confirm('Retirer ce programme ? Tes séances déjà faites restent.', 'Retirer')){ db.programs = db.programs.filter(x => x.id !== id); if (db.activeProgram === id) db.activeProgram = db.programs[0]?.id || null; save(); render(); } break;
