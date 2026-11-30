@@ -192,6 +192,20 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .goalline{font-size:14px;font-weight:800;color:var(--accent);margin-bottom:4px}
 .cue{font-size:13px;color:var(--text);opacity:.85;margin-bottom:6px}
 .techbtn{padding:8px 12px;font-size:13px;white-space:nowrap;text-decoration:none;color:var(--text)}
+.tapcount{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;touch-action:manipulation}
+.linkbtn{background:none;border:0;color:var(--accent2);font-weight:700;text-decoration:underline;padding:0;font-size:13px}
+.prcard{background:linear-gradient(135deg,rgba(213,255,95,.18),rgba(213,255,95,.04));border:1px solid rgba(213,255,95,.45);border-radius:20px;padding:14px 16px;margin:14px 0 0;font-size:14px;line-height:1.5}
+.prcard b{display:block;font-size:17px;color:var(--accent);margin-bottom:4px}
+.confetti{position:fixed;left:0;right:0;top:45%;height:0;z-index:60;pointer-events:none}
+.confetti i{position:absolute;top:0;width:8px;height:12px;border-radius:2px}
+.heat{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px}
+.hcol{display:grid;grid-template-rows:repeat(7,1fr);gap:4px}
+.heat i{display:block;aspect-ratio:1;border-radius:4px;background:var(--card2)}
+.heat i.l1{background:rgba(213,255,95,.55)}
+.heat i.l2{background:var(--accent)}
+.heat i.fut{background:transparent;border:1px dashed var(--line)}
+.heat i.now{outline:2px solid var(--text);outline-offset:-1px}
+.hmonths{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));overflow:visible;gap:4px;font-size:10px;color:var(--muted);margin-bottom:6px;white-space:nowrap}
 .hidden{display:none!important}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important}
@@ -259,13 +273,14 @@ function normalize(d){
   out.bells = (Array.isArray(d.bells) ? d.bells : [12]).map(b => num(b)).filter(b => b > 0 && b < 200);
   if (!out.bells.length) out.bells = [12];
   out.goal = Math.min(7, Math.max(1, Math.round(num(d.goal, 3)) || 3));
-  out.loudBeep = !!d.loudBeep; out.autoRest = d.autoRest !== false; out.restDefault = [30,45,60,90,120].includes(d.restDefault) ? d.restDefault : 60;
+  out.loudBeep = !!d.loudBeep; out.tapSound = d.tapSound !== false; out.autoRest = d.autoRest !== false; out.restDefault = [30,45,60,90,120].includes(d.restDefault) ? d.restDefault : 60;
   out.lastExport = ts(d.lastExport, null);
   out.programs = (Array.isArray(d.programs) ? d.programs : []).slice(0,10).map(cleanProg);
   out.activeProgram = out.programs.some(x => x.id === d.activeProgram) ? d.activeProgram : (out.programs[0]?.id || null);
   out.sessions = (Array.isArray(d.sessions) ? d.sessions : []).filter(x => x && typeof x === 'object').map(x => ({
     id:cleanId(x.id), start:ts(x.start, Date.now()), duration:num(x.duration), title:str(x.title,120), videoUrl:safeUrl(str(x.videoUrl,800)),
     exercises:(Array.isArray(x.exercises) ? x.exercises : []).slice(0,40).map(cleanEx), rpe:Math.min(5, Math.round(num(x.rpe))), note:str(x.note,2000),
+    prs:(Array.isArray(x.prs) ? x.prs : []).slice(0,10).map(t => str(t,140)).filter(Boolean),
     ...(x.prog ? {prog:cleanRef(x.prog)} : {})}));
   out.videos = (Array.isArray(d.videos) ? d.videos : []).filter(x => x && typeof x === 'object').map(v => ({
     id:cleanId(v.id), title:str(v.title,120) || 'Vidéo', url:safeUrl(str(v.url,800)), template:(Array.isArray(v.template) ? v.template : []).slice(0,40).map(cleanEx)}));
@@ -341,6 +356,12 @@ function beep(times=3){
     }
   } catch(e){}
   try { navigator.vibrate && navigator.vibrate([200,100,200]); } catch(e){}
+}
+function tick(){
+  if (db.tapSound === false) return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime; o.frequency.value = 1500; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); o.start(t); o.stop(t + 0.06); } catch(e){}
 }
 function unlockAudio(){
   try {
@@ -483,7 +504,7 @@ function sessionItem(s){
   const v = sessionVolume(s);
   const names = s.exercises.map(e=>e.name).join(', ');
   return `<button class="list-item" data-act="detail" data-id="${s.id}">
-    <span class="ico">${KB_ICON}</span><div class="grow"><div class="t">${esc(s.title || 'Séance')}</div>
+    <span class="ico">${KB_ICON}</span><div class="grow"><div class="t">${s.prs?.length ? '🏆 ' : ''}${esc(s.title || 'Séance')}</div>
     <div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${fmtShort(s.start)} · ${fmtMin(s.duration||0)}${v.reps ? ' · ' + fmtNum(v.reps) + ' reps' : ''}${s.rpe ? ' · ' + ['','😌','🙂','😤','🥵','💀'][s.rpe] : ''}</div>
     <div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(names)}</div></div><span class="chev">›</span></button>`;
 }
@@ -510,6 +531,7 @@ function openDetail(id){
   s.exercises.forEach(ex => {
     body += `<div class="card" style="background:var(--card2)"><b>${esc(ex.name)}</b><div class="muted small">${esc(exSummary(ex))}</div></div>`;
   });
+  if (s.prs?.length) body += `<div class="prcard"><b>🏆 Records</b>${s.prs.map(x => `<div>${esc(x)}</div>`).join('')}</div>`;
   if (s.rpe) body += `<p>Ressenti : ${['','😌 facile','🙂 correct','😤 dur','🥵 très dur','💀 à bloc'][s.rpe]}</p>`;
   if (s.note) body += `<p class="muted" style="white-space:pre-wrap">${esc(s.note)}</p>`;
   body += `<div class="row" style="margin-top:14px">
@@ -520,9 +542,33 @@ function openDetail(id){
 }
 
 /* ---------- stats ---------- */
+/* 16 weeks × 7 days, Monday first; a cell lights up when a session (with ticked sets) was done that day */
+function heatmap(){
+  const W = 16, perDay = {};
+  db.sessions.forEach(s => { if (!s.exercises.some(e => e.sets.some(x => x.done))) return; const k = new Date(s.start).toDateString(); perDay[k] = (perDay[k] || 0) + 1; });
+  const start = new Date(weekStart(Date.now())); start.setDate(start.getDate() - 7*(W-1));
+  const today = new Date(); today.setHours(0,0,0,0);
+  let cols = '', months = '', lastMonth = -1, active = 0;
+  for (let w = 0; w < W; w++){
+    let cells = '';
+    for (let d = 0; d < 7; d++){
+      const day = new Date(start); day.setDate(start.getDate() + w*7 + d);
+      const n = perDay[day.toDateString()] || 0, future = day > today;
+      if (n) active++;
+      cells += `<i class="${future ? 'fut' : n > 1 ? 'l2' : n ? 'l1' : ''}${day.getTime() === today.getTime() ? ' now' : ''}" title="${esc(day.toLocaleDateString('fr-FR'))}"></i>`;
+      if (d === 0){ const m = day.getMonth(), nextM = new Date(day.getTime() + 7*86400000).getMonth();
+        const show = m !== lastMonth && !(w === 0 && nextM !== m);   // avoid two labels side by side at the left edge
+        months += `<span>${show ? esc(day.toLocaleDateString('fr-FR', {month:'short'}).replace('.', '')) : ''}</span>`; lastMonth = m; }
+    }
+    cols += `<div class="hcol">${cells}</div>`;
+  }
+  return `<h2>Régularité</h2><div class="card"><div class="hmonths">${months}</div><div class="heat">${cols}</div>
+    <div class="muted small" style="margin-top:10px">${active} jour${active > 1 ? 's' : ''} d’entraînement sur les 16 dernières semaines</div></div>`;
+}
 function viewStats(){
   let html = `<h1>Progrès</h1>`;
   if (!db.sessions.length) return html + `<div class="empty">Tes courbes apparaîtront après ta première séance.</div>`;
+  html += heatmap();
   // last 8 weeks
   const ws = weekStart(Date.now()), weeks = [];
   for (let i=7;i>=0;i--){ const d = new Date(ws); d.setDate(d.getDate() - 7*i); weeks.push({start:d.getTime(), n:0, reps:0}); }
@@ -579,6 +625,10 @@ function viewSettings(){
   <div class="card row">
     <div class="grow"><b>Bips même en mode silencieux</b><div class="muted small">Coupe ta musique pendant les bips. Sinon le son baisse juste un instant.</div></div>
     <button class="btn ${db.loudBeep ? 'accent' : ''}" data-act="loudbeep">${db.loudBeep ? 'Oui' : 'Non'}</button>
+  </div>
+  <div class="card row">
+    <div class="grow"><b>Petit son à chaque rep comptée</b><div class="muted small">Quand tu touches le gros chiffre en mode Focus</div></div>
+    <button class="btn ${db.tapSound !== false ? 'accent' : ''}" data-act="tapsound">${db.tapSound !== false ? 'Oui' : 'Non'}</button>
   </div>
   <h2>Mes kettlebells</h2><div class="card">
     <div class="bells">${bells.map(b => `<button data-act="rmbell" data-w="${b}">${b} kg ✕</button>`).join('')}</div>
@@ -891,7 +941,8 @@ function renderFocus(enter){
       <div class="exname">${esc(ex.name)}</div>
       ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline" style="margin:0">📈 ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue" style="max-width:30ch;margin:4px auto 0">💡 ${esc(ex.cue)}</div>` : ''}${ex.video ? `<a class="btn techbtn" style="margin-top:6px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique</a>` : ''}
       ${last ? `<div class="muted small">Dernière fois : ${esc(exSummary(last.ex))}</div>` : ''}
-      <div class="giant">${time ? st.secs : st.reps}</div>
+      ${time ? `<div class="giant">${st.secs}</div>` : `<button class="giant tapcount" data-act="ftap" aria-label="Ajouter une répétition">${st.reps}</button>`}
+      ${time ? '' : `<div class="muted small">Touche le chiffre pour compter (repart de 1) · <button class="linkbtn" data-act="fzero">remettre à 0</button></div>`}
       <div class="unit">${time ? 'secondes' : 'répétitions'}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>
       <div class="adj"><button data-act="fdec" aria-label="Moins">−</button><span class="kg">${ex.weight ? ex.weight + ' kg' : 'Sans charge'}</span><button data-act="finc" aria-label="Plus">+</button></div>
     </div>
@@ -1060,13 +1111,52 @@ function compareHtml(d){
   lines.sort((a, b) => b.score - a.score);
   return `<h2 style="margin-top:14px">Par rapport à la dernière fois</h2><div class="card" style="background:var(--card2);margin:0">${lines.slice(0, 5).map(l => `<div style="padding:4px 0">${l.txt}</div>`).join('')}</div>`;
 }
+/* records: better best set than ever at the same or a heavier bell, or a heavier bell than ever (first time doing a move is not a record) */
+function findPRs(d){
+  const out = [], seenKeys = new Set();
+  d.exercises.forEach(ex => {
+    if (isMobility(ex)) return;
+    const done = ex.sets.filter(x => x.done); if (!done.length) return;
+    const v = x => ex.mode === 'time' ? x.secs : x.reps, best = Math.max(...done.map(v)), w = ex.weight || 0;
+    if (best <= 0) return;
+    const key = normName(ex.name) + ex.mode; if (seenKeys.has(key)) return; seenKeys.add(key);
+    let seen = false, prevBest = 0, prevMaxW = 0;
+    db.sessions.forEach(sess => { if (sess.id === d.id) return; sess.exercises.forEach(p => {
+      if (normName(p.name) !== normName(ex.name) || p.mode !== ex.mode || isMobility(p)) return;
+      const pd = p.sets.filter(x => x.done); if (!pd.length) return; seen = true;
+      prevMaxW = Math.max(prevMaxW, p.weight || 0);
+      if ((p.weight || 0) >= w) prevBest = Math.max(prevBest, ...pd.map(x => ex.mode === 'time' ? x.secs : x.reps));
+    }); });
+    if (!seen) return;
+    const u = ex.mode === 'time' ? ' s' : ' reps';
+    if (w > prevMaxW) out.push(`${ex.name} : première fois à ${w} kg`);
+    else if (best > prevBest) out.push(`${ex.name} : ${best}${u}${w ? ' à ' + w + ' kg' : ''} (avant ${prevBest})`);
+  });
+  return out;
+}
+function celebrate(){
+  if (reduceMotion) return;
+  const box = document.createElement('div'); box.className = 'confetti'; document.body.appendChild(box);
+  const colors = ['#d5ff5f','#f3f3f3','#e6ff9a','#3ecf7a'];
+  for (let k = 0; k < 36; k++){
+    const c = document.createElement('i'); c.style.background = colors[k % colors.length]; c.style.left = (50 + (Math.random()*16 - 8)) + '%'; box.appendChild(c);
+    const a = Math.random() * Math.PI * 2, dist = 140 + Math.random() * 180;
+    c.animate([{transform:'translate(0,0) rotate(0)', opacity:1},
+               {transform:`translate(${Math.cos(a)*dist}px, ${Math.sin(a)*dist - 120}px) rotate(${Math.random()*540}deg)`, opacity:0}],
+              {duration:1100 + Math.random()*500, easing:'cubic-bezier(.23,1,.32,1)', fill:'forwards'});
+  }
+  setTimeout(() => box.remove(), 1800);
+}
 function finishModal(){
   const d = db.draft;
   const done = d.exercises.reduce((n,ex)=>n+ex.sets.filter(s=>s.done).length, 0);
+  const prs = findPRs(d);
+  if (prs.length && finishModal.shown !== d.id){ finishModal.shown = d.id; setTimeout(celebrate, 250); beep(2); }
   modal(`<div class="done-card" style="border-radius:28px;padding:22px">
       <div class="tick" style="width:76px;height:76px;margin-bottom:10px"><span style="width:52px;height:52px;font-size:26px">✓</span></div>
       <div style="font-size:24px;font-weight:800">Bravo !</div>
       <div style="font-weight:600;margin-top:4px">${fmtMin((sessionEnd(d)-d.start)/1000)} · ${done} série${done>1?'s':''} cochée${done>1?'s':''}</div></div>
+    ${prs.length ? `<div class="prcard"><b>🏆 ${prs.length > 1 ? prs.length + ' records' : 'Nouveau record'} !</b>${prs.map(x => `<div>${esc(x)}</div>`).join('')}</div>` : ''}
     ${compareHtml(d)}
     <h2 style="margin-top:10px">Ressenti</h2>
     <div class="rpe">${['😌','🙂','😤','🥵','💀'].map((e,i)=>`<button class="${d.rpe===i+1?'on':''}" data-act="rpe" data-v="${i+1}">${e}</button>`).join('')}</div>
@@ -1079,7 +1169,8 @@ function saveSession(){
   const d = db.draft; if (!d) return;                     // double tap on "Enregistrer"
   d.note = $('#fnote')?.value ?? d.note;
   const session = {id:d.id, start:d.start, duration:Math.round((sessionEnd(d)-d.start)/1000), title:d.title.trim() || 'Séance kettlebell', videoUrl:safeUrl(d.videoUrl.trim()),
-    exercises:d.exercises.filter(ex => ex.sets.length), rpe:d.rpe, note:d.note.trim(), ...(d.prog ? {prog:d.prog} : {})};
+    exercises:d.exercises.filter(ex => ex.sets.length), rpe:d.rpe, note:d.note.trim(), ...(d.prog ? {prog:d.prog} : {}), prs:findPRs(d)};
+  finishModal.shown = null;
   db.sessions.push(session); db.draft = null; save();
   closeModal(); closeSession(); tab = 'home'; render(); toast('Séance enregistrée 💪');
 }
@@ -1218,6 +1309,7 @@ document.addEventListener('click', async e => {
     case 'allreps': { const ex = db.draft?.exercises[i]; if (!ex) return; const k = ex.mode==='time' ? 'secs' : 'reps', step = ex.mode==='time' ? 5 : 1;
       const v = Math.max(0, (ex.sets[0]?.[k] || 0) + (+b.dataset.d) * step); ex.sets.forEach(x => x[k] = v); save();
       const r = $('#em-r' + i); if (r) r.value = v; else renderSession(true); break; }
+    case 'tapsound': db.tapSound = db.tapSound === false; save(); render(); break;
     case 'loudbeep': db.loudBeep = !db.loudBeep; save(); render(); break;
     case 'emompause': if (emom){ if (emom.pausedAt){ emom.pausedMs += Date.now() - emom.pausedAt; emom.pausedAt = null; } else emom.pausedAt = Date.now();
       if (db.draft?.emom){ db.draft.emom.pausedAt = emom.pausedAt; db.draft.emom.pausedMs = emom.pausedMs; save(); } renderEmom(); } break;
@@ -1232,6 +1324,11 @@ document.addEventListener('click', async e => {
     case 'focusclose': closeFocus(); break;
     case 'focusfinish': closeFocus(); finishModal(); break;
     case 'fnext': focusStep(1); break;
+    case 'ftap': { if (!focus || focus.done || focus.emom !== undefined) return; const ex = db.draft.exercises[focus.i]; if (ex.mode === 'time') return;
+      const st = ex.sets[focus.j], key = focus.i + ':' + focus.j;
+      st.reps = (focus.counting === key ? (st.reps || 0) : 0) + 1; focus.counting = key; save(); tick();
+      const g = $('#focus .giant'); if (g){ g.textContent = st.reps; if (!reduceMotion) g.animate([{transform:'scale(1.08)'},{transform:'scale(1)'}], {duration:160, easing:'cubic-bezier(.23,1,.32,1)'}); } break; }
+    case 'fzero': { if (!focus || focus.done || focus.emom !== undefined) return; db.draft.exercises[focus.i].sets[focus.j].reps = 0; focus.counting = focus.i + ':' + focus.j; save(); renderFocus(); break; }
     case 'fprev': focusStep(-1); break;
     case 'finc': case 'fdec': { if (!focus || focus.done) return; const ex = db.draft.exercises[focus.i], st = ex.sets[focus.j], k = ex.mode==='time' ? 'secs' : 'reps', step = ex.mode==='time' ? 5 : 1;
       st[k] = Math.max(0, (st[k]||0) + (a==='finc' ? step : -step)); save(); renderFocus(); break; }
