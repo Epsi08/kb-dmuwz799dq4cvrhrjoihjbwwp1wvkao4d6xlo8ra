@@ -189,6 +189,9 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .prog-card{margin-top:2px}
 .prog-card .next{margin-top:10px;font-size:15px}
 .kgtag{background:var(--card2);border-radius:99px;padding:10px 14px;font-weight:800;font-size:14px;white-space:nowrap}
+.goalline{font-size:14px;font-weight:800;color:var(--accent);margin-bottom:4px}
+.cue{font-size:13px;color:var(--text);opacity:.85;margin-bottom:6px}
+.techbtn{padding:8px 12px;font-size:13px;white-space:nowrap;text-decoration:none;color:var(--text)}
 .hidden{display:none!important}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important}
@@ -235,19 +238,20 @@ const cleanId = v => String(v ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 40) || 
 const str = (v, max=500) => typeof v === 'string' ? v.slice(0, max) : '';
 function cleanEx(ex){ ex = ex && typeof ex === 'object' ? ex : {};
   return {name:str(ex.name,80) || 'Exercice', mode: ex.mode === 'time' ? 'time' : 'reps', weight:num(ex.weight),
-    ...(ex.block ? {block:str(ex.block,80)} : {}), ...(ex.target ? {target:str(ex.target,100)} : {}), ...(Number.isInteger(ex.bi) ? {bi:int(ex.bi,0,20,0)} : {}),
+    ...(ex.block ? {block:str(ex.block,80)} : {}), ...(ex.target ? {target:str(ex.target,100)} : {}), ...(Number.isInteger(ex.bi) ? {bi:int(ex.bi,0,20,0)} : {}), ...(ex.goal ? {goal:str(ex.goal,120)} : {}), ...(ex.cue ? {cue:str(ex.cue,160)} : {}), ...(safeUrl(ex.video) ? {video:str(ex.video,300)} : {}),
     sets:(Array.isArray(ex.sets) ? ex.sets : []).slice(0,50).map(x => ({reps:Math.round(num(x?.reps)), secs:Math.round(num(x?.secs)), ...(x && 'done' in x ? {done:!!x.done} : {})}))}; }
 const int = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Math.round(num(v, d))));
 function cleanBlock(b){ b = b && typeof b === 'object' ? b : {};
   const em = b.emom && typeof b.emom === 'object' ? {minutes:int(b.emom.minutes,1,60,20), tasks:(Array.isArray(b.emom.tasks) ? b.emom.tasks : []).slice(0,10).map(t => str(t,120)).filter(Boolean)} : null;
-  return {name:str(b.name,80), note:str(b.note,200), circuit:!!b.circuit, rest:int(b.rest,0,600,90), ...(em && em.tasks.length ? {emom:em} : {})}; }
+  return {name:str(b.name,80), note:str(b.note,200), circuit:!!b.circuit, rest:int(b.rest,0,600,90), ...(b.setsMax ? {setsMax:int(b.setsMax,1,20,1)} : {}), ...(em && em.tasks.length ? {emom:em} : {})}; }
 function cleanProg(pg){ pg = pg && typeof pg === 'object' ? pg : {};
   const name = str(pg.name,80) || 'Programme';
   return {id: pg.id ? cleanId(pg.id) : ('p' + name.toLowerCase().replace(/[^a-z0-9]/g,'')).slice(0,40), name, source:str(pg.source,120), intro:str(pg.intro,1200), locked:str(pg.locked,400),
     weeks:(Array.isArray(pg.weeks) ? pg.weeks : []).slice(0,20).map(w => ({label:str(w?.label,60), n:int(w?.n,1,8,1),
       sessions:(Array.isArray(w?.sessions) ? w.sessions : []).slice(0,7).map(se => ({code:str(se?.code,4), title:str(se?.title,100),
         blocks:(Array.isArray(se?.blocks) ? se.blocks : []).slice(0,12).map(b => ({...cleanBlock(b),
-          ex:(Array.isArray(b?.ex) ? b.ex : []).slice(0,12).map(e => ({name:str(e?.name,80) || 'Exercice', sets:int(e?.sets,1,20,3), reps:int(e?.reps,0,500,0), secs:int(e?.secs,0,3600,0), target:str(e?.target,100), bw:!!e?.bw}))}))}))}))}; }
+          ex:(Array.isArray(b?.ex) ? b.ex : []).slice(0,12).map(e => ({name:str(e?.name,80) || 'Exercice', sets:int(e?.sets,1,20,3), reps:int(e?.reps,0,500,0), secs:int(e?.secs,0,3600,0), target:str(e?.target,100), bw:!!e?.bw,
+            max:int(e?.max,0,3600,0), cue:str(e?.cue,160), video:safeUrl(str(e?.video,300))}))}))}))}))}; }
 const cleanRef = r => r && typeof r === 'object' ? {id:cleanId(r.id), w:int(r.w,0,99,0), s:int(r.s,0,9,0)} : null;
 function normalize(d){
   d = d && typeof d === 'object' ? d : {};
@@ -269,6 +273,7 @@ function normalize(d){
     out.draft = {id:cleanId(x.id), start:ts(x.start, Date.now()), lastAct:ts(x.lastAct, ts(x.start, Date.now())), title:str(x.title,120), videoUrl:str(x.videoUrl,800),
       exercises:(Array.isArray(x.exercises) ? x.exercises : []).map(cleanEx), rpe:Math.min(5, Math.round(num(x.rpe))), note:str(x.note,2000),
       blocks:(Array.isArray(x.blocks) ? x.blocks : []).slice(0,12).map(cleanBlock), ...(x.prog ? {prog:cleanRef(x.prog)} : {}),
+      ...(x.prevInfo && typeof x.prevInfo === 'object' ? {prevInfo:{when:ts(x.prevInfo.when, null), rpe:int(x.prevInfo.rpe,0,5,0), note:str(x.prevInfo.note,2000)}} : {}),
       ...(x.emom && typeof x.emom === 'object' ? {emom:{bi:int(x.emom.bi,0,20,0), start:ts(x.emom.start, Date.now()), pausedAt:ts(x.emom.pausedAt, null), pausedMs:num(x.emom.pausedMs,0)}} : {})}; }
   return out;
 }
@@ -659,28 +664,57 @@ function progState(pg){
   return {slots, total:slots.length, consumed, next};
 }
 function progDone(pg){ return progState(pg).consumed; }
-function lastProgEx(pg, w, s, bi, name){
-  for (const x of [...db.sessions].sort((a,b) => b.start - a.start)){
-    if (!x.prog || x.prog.id !== pg.id || x.prog.w !== w || x.prog.s !== s) continue;
-    const ex = x.exercises.find(e => e.bi === bi && sameName(e.name, name)) || x.exercises.find(e => sameName(e.name, name) && e.block === pg.weeks[w].sessions[s].blocks[bi]?.name);
-    if (ex && ex.sets.some(st => st.done)) return ex;
-  }
-  return null;
+/* last saved run of the same planned session (same programme, week group and letter) with work in it */
+function lastProgRun(pg, w, s, excludeId){
+  return [...db.sessions].sort((a,b) => b.start - a.start).find(x => x.id !== excludeId && x.prog && x.prog.id === pg.id && x.prog.w === w && x.prog.s === s
+    && x.exercises.some(e => e.sets.some(st => st.done))) || null;
 }
+const findIn = (run, bi, name, block) => run && (run.exercises.find(e => e.bi === bi && sameName(e.name, name)) || run.exercises.find(e => sameName(e.name, name) && (!block || e.block === block)));
 function progSessionDraft(pg, w, s){
-  const se = pg.weeks[w].sessions[s];
-  const d = {id:uid(), start:Date.now(), title:`${pg.name} · ${se.code} · ${se.title}`, videoUrl:'', exercises:[], rpe:0, note:'', blocks:[], prog:{id:pg.id, w, s}};
+  const se = pg.weeks[w].sessions[s], run = lastProgRun(pg, w, s);
+  // Progress only after an explicitly easy run (😌 / 🙂) less than 3 weeks ago: a beginner never auto-escalates on missing data.
+  const recent = run && Date.now() - run.start < 21 * 86400000;
+  const easy = recent && run.rpe >= 1 && run.rpe <= 2;
+  let setAdded = false;   // at most one block gains a set/round per session
+  const d = {id:uid(), start:Date.now(), title:`${pg.name} · ${se.code} · ${se.title}`, videoUrl:'', exercises:[], rpe:0, note:'', blocks:[], prog:{id:pg.id, w, s},
+    prevInfo: run ? {when:run.start, rpe:run.rpe, note:run.note} : null};
   se.blocks.forEach((b, bi) => {
-    d.blocks.push({name:b.name, note:b.note, circuit:b.circuit, rest:b.rest, ...(b.emom ? {emom:b.emom} : {})});
-    b.ex.forEach(e => {
-      const time = e.secs > 0 && !e.reps;
-      // Same planned session done before → keep its sets and reps (that is the progression).
-      // Otherwise the plan's lower bound; the weight still follows the last time the move was done anywhere.
-      const mine = lastProgEx(pg, w, s, bi, e.name), any = lastFor(e.name);
+    d.blocks.push({name:b.name, note:b.note, circuit:b.circuit, rest:b.rest, ...(b.setsMax ? {setsMax:b.setsMax} : {}), ...(b.emom ? {emom:b.emom} : {})});
+    const mob = /^mobilit/i.test(b.name);
+    const items = b.ex.map(e => {
+      const time = e.secs > 0 && !e.reps, k = time ? 'secs' : 'reps', step = time ? 5 : 1;
+      const mine = findIn(run, bi, e.name, b.name), any = lastFor(e.name);
+      // Same planned session done before → start from what was done; otherwise the plan's lower bound.
       const sets = mine ? mine.sets.map(x => ({reps:x.reps||0, secs:x.secs||0, done:false}))
                         : Array.from({length:e.sets}, () => ({reps:e.reps, secs:e.secs, done:false}));
-      d.exercises.push({name:e.name, mode:time ? 'time' : 'reps', weight: e.bw ? 0 : (mine ? mine.weight : any ? any.ex.weight : defaultBell()), sets, block:b.name, bi, target:e.target});
+      const allDone = !!mine && mine.sets.every(x => x.done);
+      let goal = '';
+      if (mine && !mob){
+        // EMOM = many minutes of volume: progress one easy run out of two only
+        const emomHold = b.emom && String(mine.goal || '').startsWith('+');
+        if (allDone && easy && e.max && sets.some(x => x[k] < e.max) && !emomHold){ sets.forEach(x => x[k] = Math.min(e.max, x[k] + step)); goal = time ? '+5 s par série' : '+1 rep par série'; }
+        else if (!allDone) goal = 'pas tout fini la dernière fois : même objectif';
+        else if (!recent) goal = 'longue pause : on reprend au même niveau';
+        else if (!run.rpe) goal = 'pas de ressenti noté la dernière fois : même objectif';
+        else if (run.rpe >= 3) goal = 'c’était dur la dernière fois : même objectif';
+        else if (emomHold) goal = 'on consolide avant d’ajouter des reps';
+      }
+      const ex = {name:e.name, mode:time ? 'time' : 'reps', weight: e.bw ? 0 : (mine ? mine.weight : any ? any.ex.weight : defaultBell()), sets, block:b.name, bi, target:e.target,
+        ...(e.cue ? {cue:e.cue} : {}), ...(e.video ? {video:e.video} : {}), ...(goal ? {goal} : {})};
+      return {ex, mine, allDone, atMax: !e.max || sets.every(x => x[k] >= e.max), progressed: goal.startsWith('+')};
     });
+    const ranged = b.setsMax || b.ex.some(e => e.max);
+    if (!mob && easy && ranged && items.every(it => it.mine && it.allDone && it.atMax && !it.progressed)){
+      if (b.setsMax && !b.emom && !setAdded && items.every(it => it.ex.sets.length < b.setsMax)){
+        setAdded = true;
+        // one more set/round, back to the bottom of the rep range so volume grows gently
+        items.forEach((it, n) => { const e = b.ex[n], len = it.ex.sets.length + 1;
+          it.ex.sets = Array.from({length:len}, () => ({reps: e.max ? e.reps : it.ex.sets[0].reps, secs: e.max ? e.secs : it.ex.sets[0].secs, done:false}));
+          it.ex.goal = (b.circuit ? '+1 tour' : '+1 série') + (e.max ? ', reps au bas de la fourchette' : ''); });
+      } else if (!b.setsMax || items.every(it => it.ex.sets.length >= b.setsMax))
+        items.forEach(it => { if (!it.ex.goal) it.ex.goal = 'haut de la fourchette : essaie moins de repos ou un KB plus lourd'; });
+    }
+    d.exercises.push(...items.map(it => it.ex));
   });
   return d;
 }
@@ -720,6 +754,7 @@ function renderSession(keepScroll){
         <input class="field grow" id="svideo" type="url" inputmode="url" placeholder="Lien de la vidéo du coach (facultatif)" value="${esc(d.videoUrl)}">
         <span id="vplay">${safeUrl(d.videoUrl) ? `<a class="btn accent" href="${esc(d.videoUrl)}" target="_blank" rel="noopener">▶︎</a>` : ''}</span>
       </div>`;
+  if (d.prevInfo && (d.prevInfo.rpe || d.prevInfo.note)) html += `<div class="banner" style="margin:0 0 14px"><span class="grow">La dernière fois${d.prevInfo.when ? ` (${esc(fmtShort(d.prevInfo.when))})` : ''} : ${d.prevInfo.rpe ? ['','😌 facile','🙂 correct','😤 dur','🥵 très dur','💀 à bloc'][d.prevInfo.rpe] : ''}${d.prevInfo.note ? ` · « ${esc(d.prevInfo.note)} »` : ''}</span></div>`;
   if (d.exercises.some(ex => ex.sets.length)) html += `<button class="focus-btn" data-act="focus">⛶ Mode focus : une série à la fois</button>`;
   let curBlock = -1;
   d.exercises.forEach((ex, i) => {
@@ -734,8 +769,8 @@ function renderSession(keepScroll){
     }
     if (planned && d.blocks?.[ex.bi]?.emom){   // EMOM exercise: one compact card, one reps setting for every minute
       const doneN = ex.sets.filter(x => x.done).length, v = ex.sets[0]?.[ex.mode==='time'?'secs':'reps'] || 0;
-      html += `<div class="ex" data-ex="${i}"><div class="ex-head"><div class="ex-name">${esc(ex.name)}</div><span class="pill">${doneN} / ${ex.sets.length} min</span></div>
-        ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}
+      html += `<div class="ex" data-ex="${i}"><div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>${ex.video ? `<a class="btn techbtn" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Technique</a>` : ''}<span class="pill">${doneN} / ${ex.sets.length} min</span></div>
+        ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline">📈 Aujourd’hui : ${esc(exSummary({...ex, sets:ex.sets.map(x => ({...x, done:false}))}))} · ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue">💡 ${esc(ex.cue)}</div>` : ''}
         <div class="ex-last">${last ? `Dernière fois : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
         <div class="row" style="margin-top:6px"><div class="step grow"><button data-act="allreps" data-ex="${i}" data-d="-1">−</button><input readonly value="${v}"><span class="u">${unit} / min</span><button data-act="allreps" data-ex="${i}" data-d="1">+</button></div>
           <span class="kgtag">${ex.weight ? ex.weight + ' kg' : 'sans charge'}</span></div>
@@ -745,9 +780,9 @@ function renderSession(keepScroll){
       return;
     }
     html += `<div class="ex" data-ex="${i}">
-      <div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>
+      <div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>${ex.video ? `<a class="btn techbtn" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Technique</a>` : ''}
         ${planned ? '' : `<div class="seg"><button class="${ex.mode!=='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="reps">Reps</button><button class="${ex.mode==='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="time">Temps</button></div>`}</div>
-      ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}
+      ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline">📈 Aujourd’hui : ${esc(exSummary({...ex, sets:ex.sets.map(x => ({...x, done:false}))}))} · ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue">💡 ${esc(ex.cue)}</div>` : ''}
       <div class="ex-last">${last ? `Dernière fois (${fmtShort(last.when)}) : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
       <div class="bells" style="margin-bottom:8px">
         <button class="${!ex.weight?'on':''}" data-act="weight" data-ex="${i}" data-w="0">Sans</button>
@@ -854,7 +889,7 @@ function renderFocus(enter){
     <div class="mid">
       ${ex.block ? `<div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(ex.block)}${d.blocks?.[ex.bi]?.circuit ? ` · tour ${focus.j+1}` : ''}</div>` : ''}
       <div class="exname">${esc(ex.name)}</div>
-      ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}
+      ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline" style="margin:0">📈 ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue" style="max-width:30ch;margin:4px auto 0">💡 ${esc(ex.cue)}</div>` : ''}${ex.video ? `<a class="btn techbtn" style="margin-top:6px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique</a>` : ''}
       ${last ? `<div class="muted small">Dernière fois : ${esc(exSummary(last.ex))}</div>` : ''}
       <div class="giant">${time ? st.secs : st.reps}</div>
       <div class="unit">${time ? 'secondes' : 'répétitions'}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>
@@ -1003,6 +1038,28 @@ function renderRest(){
   $('#restclock', el).textContent = rest.ring ? 'GO !' : fmtDur(left);
 }
 
+/* what changed since the previous run of the same planned session (or the last time each move was done) */
+function compareHtml(d){
+  const pg = d.prog && db.programs.find(x => x.id === d.prog.id);
+  const ref = pg ? lastProgRun(pg, d.prog.w, d.prog.s, d.id) : null;
+  const val = ex => ex.sets.filter(x => x.done).reduce((n, x) => n + (ex.mode === 'time' ? x.secs : x.reps), 0);
+  const lines = []; let matched = 0;
+  if (pg && !ref) return '<p class="muted small" style="margin:12px 4px 0">Première fois sur cette séance : elle devient ta référence.</p>';
+  d.exercises.forEach(ex => {
+    if (isMobility(ex) || !ex.sets.some(x => x.done)) return;
+    const prev = ref ? findIn(ref, ex.bi, ex.name, ex.block) : lastFor(ex.name, d.id)?.ex;
+    if (!prev || prev.mode !== ex.mode) return;
+    matched++;
+    const now = val(ex), before = val(prev), u = ex.mode === 'time' ? 's' : 'reps', dw = (ex.weight || 0) - (prev.weight || 0);
+    const score = Math.abs(now - before) + Math.abs(dw) * 10;
+    if (score) lines.push({score, txt: `${esc(ex.name)} : ${before} → <b>${now} ${u}</b> ${now > before ? `<span style="color:var(--ok)">(+${now - before})</span>` : now < before ? `(${now - before})` : ''}${dw > 0 ? ` · <span style="color:var(--ok)">+${dw} kg</span>` : dw < 0 ? ` · ${dw} kg` : ''}`});
+  });
+  if (!lines.length) return matched
+    ? '<p class="muted small" style="margin:12px 4px 0">Même volume que la dernière fois : solide.</p>'
+    : '<p class="muted small" style="margin:12px 4px 0">Première fois sur cette séance : elle devient ta référence.</p>';
+  lines.sort((a, b) => b.score - a.score);
+  return `<h2 style="margin-top:14px">Par rapport à la dernière fois</h2><div class="card" style="background:var(--card2);margin:0">${lines.slice(0, 5).map(l => `<div style="padding:4px 0">${l.txt}</div>`).join('')}</div>`;
+}
 function finishModal(){
   const d = db.draft;
   const done = d.exercises.reduce((n,ex)=>n+ex.sets.filter(s=>s.done).length, 0);
@@ -1010,6 +1067,7 @@ function finishModal(){
       <div class="tick" style="width:76px;height:76px;margin-bottom:10px"><span style="width:52px;height:52px;font-size:26px">✓</span></div>
       <div style="font-size:24px;font-weight:800">Bravo !</div>
       <div style="font-weight:600;margin-top:4px">${fmtMin((sessionEnd(d)-d.start)/1000)} · ${done} série${done>1?'s':''} cochée${done>1?'s':''}</div></div>
+    ${compareHtml(d)}
     <h2 style="margin-top:10px">Ressenti</h2>
     <div class="rpe">${['😌','🙂','😤','🥵','💀'].map((e,i)=>`<button class="${d.rpe===i+1?'on':''}" data-act="rpe" data-v="${i+1}">${e}</button>`).join('')}</div>
     <h2>Note (facultatif)</h2><textarea class="field" id="fnote" placeholder="Douleur au dos, trop facile, monter à 16 kg…">${esc(d.note)}</textarea>
