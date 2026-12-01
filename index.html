@@ -212,7 +212,7 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .mile:last-child{border-bottom:0}
 .mico{font-size:24px;width:36px;text-align:center}
 .bells .other{background:transparent;border:1px dashed var(--line);color:var(--muted)}
-.focus .kg{color:var(--text);border:0}
+.focus .adj button.kg{width:auto;height:auto;min-height:44px;white-space:nowrap;border-radius:99px;font-size:16px;color:var(--text);padding:8px 16px;border:0}
 .hidden{display:none!important}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important}
@@ -336,7 +336,7 @@ function exSummary(ex){
   const same = vals.every(v => v === vals[0]);
   const unit = ex.mode === 'time' ? ' s' : '';
   const body = same ? `${sets.length} × ${vals[0]}${unit}` : vals.join(' / ') + unit;
-  return `${body}${ex.weight ? ' · ' + ex.weight + ' kg' : ''}`;
+  return `${body}${ex.weight ? ' · ' + fmtKg(ex.weight) + ' kg' : ''}`;
 }
 const isMobility = ex => /^mobilit/i.test(ex.block || '');
 const normName = n => String(n).trim().toLowerCase().replace(/\s+/g,' ');
@@ -614,7 +614,7 @@ function viewStats(){
   if (names.length){
     html += `<h2>Records par exercice</h2><div class="card"><table class="rec">` +
       names.map(n => { const r = rec[n], u = r.mode==='time' ? ' s' : ' reps';
-        return `<tr><td>${esc(n)}<div class="muted small">${r.n} séance${r.n>1?'s':''} · ${fmtNum(r.total)}${u} au total</div></td><td>${r.best}${u}${r.bestW ? ' @ ' + r.bestW + ' kg' : ''}</td></tr>`; }).join('') +
+        return `<tr><td>${esc(n)}<div class="muted small">${r.n} séance${r.n>1?'s':''} · ${fmtNum(r.total)}${u} au total</div></td><td>${r.best}${u}${r.bestW ? ' @ ' + fmtKg(r.bestW) + ' kg' : ''}</td></tr>`; }).join('') +
       `</table><p class="muted small" style="margin:10px 0 0">Meilleure série avec le kettlebell le plus lourd utilisé.</p></div>`;
   }
   return html;
@@ -838,7 +838,7 @@ function renderSession(keepScroll){
         ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline">📈 Aujourd’hui : ${esc(exSummary({...ex, sets:ex.sets.map(x => ({...x, done:false}))}))} · ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, i)}
         <div class="ex-last">${last ? `Dernière fois : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
         <div class="row" style="margin-top:6px"><div class="step grow"><button data-act="allreps" data-ex="${i}" data-d="-1">−</button><input readonly value="${v}"><span class="u">${unit} / min</span><button data-act="allreps" data-ex="${i}" data-d="1">+</button></div>
-          <span class="kgtag">${ex.weight ? ex.weight + ' kg' : 'sans charge'}</span></div>
+          <span class="kgtag">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'sans charge'}</span></div>
         <div class="bells" style="margin-top:10px"><button class="${!ex.weight?'on':''}" data-act="weight" data-ex="${i}" data-w="0">Sans</button>
           ${[...new Set([...bells, ex.weight].filter(Boolean))].sort((a,b)=>a-b).map(w => `<button class="${ex.weight===w?'on':''}" data-act="weight" data-ex="${i}" data-w="${w}">${fmtKg(w)} kg</button>`).join('')}<button class="other" data-act="wother" data-ex="${i}">✎ Autre…</button></div>
         <p class="muted small" style="margin:10px 0 0">Les minutes se cochent toutes seules avec le minuteur EMOM.</p></div>`;
@@ -858,7 +858,7 @@ function renderSession(keepScroll){
       html += `<div class="set ${s.done?'done':''}">
         <div class="n">${j+1}</div>
         <div class="step"><button data-act="dec" data-ex="${i}" data-set="${j}">−</button><input type="number" inputmode="numeric" data-in="${i}:${j}" value="${val||''}" placeholder="0"><span class="u">${unit}</span><button data-act="inc" data-ex="${i}" data-set="${j}">+</button></div>
-        <div class="muted small" style="text-align:center">${ex.weight ? ex.weight + ' kg' : 'sans charge'}</div>
+        <div class="muted small" style="text-align:center">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'sans charge'}</div>
         <button class="check ${s.done?'on':''} ${s.done && justChecked === i+':'+j ? 'pop' : ''}" data-act="check" data-ex="${i}" data-set="${j}">✓</button></div>`;
     });
     html += `<div class="ex-actions"><button class="btn" data-act="addset" data-ex="${i}">＋ Série</button>
@@ -940,7 +940,7 @@ function renderFocus(enter){
         <span class="clock" id="fclock" style="font-size:17px">${fmtDur((Date.now()-d.start)/1000)}</span></div>${bar}
       <div class="mid"><div class="exname">EMOM ${b.emom.minutes} minutes</div>
         <div class="muted" style="max-width:30ch">${b.emom.tasks.map((t, k) => `Minute ${k+1} : ${esc(t)}`).join('<br>')}</div>
-        <div class="muted small" style="margin-top:8px">${exs.map(e => esc(e.name) + ' · ' + (e.weight ? e.weight + ' kg' : 'sans charge')).join('<br>')}</div></div>
+        <div class="muted small" style="margin-top:8px">${exs.map(e => esc(e.name) + ' · ' + (e.weight ? fmtKg(e.weight) + ' kg' : 'sans charge')).join('<br>')}</div></div>
       <div class="nav"><button data-act="fprev" ${idx<=0?'disabled style="opacity:.4"':''}>← Préc.</button>
         <button class="go" data-act="${isDone(focus) ? 'fnext' : 'femom'}">${isDone(focus) ? 'Suivant →' : '⏱ Lancer l’EMOM'}</button></div>`;
     return;
@@ -1125,7 +1125,7 @@ function compareHtml(d){
     matched++;
     const now = val(ex), before = val(prev), u = ex.mode === 'time' ? 's' : 'reps', dw = (ex.weight || 0) - (prev.weight || 0);
     const score = Math.abs(now - before) + Math.abs(dw) * 10;
-    if (score) lines.push({score, txt: `${esc(ex.name)} : ${before} → <b>${now} ${u}</b> ${now > before ? `<span style="color:var(--ok)">(+${now - before})</span>` : now < before ? `(${now - before})` : ''}${dw > 0 ? ` · <span style="color:var(--ok)">+${dw} kg</span>` : dw < 0 ? ` · ${dw} kg` : ''}`});
+    if (score) lines.push({score, txt: `${esc(ex.name)} : ${before} → <b>${now} ${u}</b> ${now > before ? `<span style="color:var(--ok)">(+${now - before})</span>` : now < before ? `(${now - before})` : ''}${dw > 0 ? ` · <span style="color:var(--ok)">+${fmtKg(dw)} kg</span>` : dw < 0 ? ` · ${fmtKg(dw)} kg` : ''}`});
   });
   if (!lines.length) return matched
     ? '<p class="muted small" style="margin:12px 4px 0">Même volume que la dernière fois : solide.</p>'
@@ -1151,8 +1151,8 @@ function findPRs(d){
     }); });
     if (!seen) return;
     const u = ex.mode === 'time' ? ' s' : ' reps';
-    if (w > prevMaxW) out.push(`${ex.name} : première fois à ${w} kg`);
-    else if (best > prevBest) out.push(`${ex.name} : ${best}${u}${w ? ' à ' + w + ' kg' : ''} (avant ${prevBest})`);
+    if (w > prevMaxW) out.push(`${ex.name} : première fois à ${fmtKg(w)} kg`);
+    else if (best > prevBest) out.push(`${ex.name} : ${best}${u}${w ? ' à ' + fmtKg(w) + ' kg' : ''} (avant ${prevBest})`);
   });
   return out;
 }
@@ -1361,9 +1361,9 @@ document.addEventListener('click', async e => {
     case 'wother': { const ex = db.draft?.exercises[i]; if (!ex) return;
       modal(`<h3>Charge · ${esc(ex.name)}</h3>
         <p class="muted small" style="margin-top:-6px">Pour cet exercice seulement (ex. 6 ou 4,5). 0 = sans charge.</p>
-        <div class="row"><input class="field grow" id="wval" type="text" inputmode="decimal" value="${ex.weight ? fmtKg(ex.weight) : ''}" placeholder="kg" style="font-size:24px;font-weight:800;text-align:center"><span style="font-weight:800">kg</span></div>
-        <button class="big-btn" style="margin-top:12px" data-act="wsave" data-ex="${i}">Valider</button>`);
-      setTimeout(() => $('#wval')?.focus(), 350); break; }
+        <div class="row"><input class="field grow" id="wval" type="text" inputmode="decimal" value="${ex.weight ? fmtKg(ex.weight) : ''}" placeholder="kg" style="font-size:24px;font-weight:800;text-align:center"><span style="font-weight:800">kg</span>
+          <button class="btn accent" style="padding:14px 18px" data-act="wsave" data-ex="${i}">Valider</button></div>`);
+      $('#wval')?.focus(); break; }
     case 'wsave': { const ex = db.draft?.exercises[i]; if (!ex) return;
       const v = parseFloat(String($('#wval')?.value || '0').replace(',', '.'));
       if (!(v >= 0 && v < 200)){ toast('Charge invalide', true); return; }
