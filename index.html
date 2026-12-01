@@ -282,6 +282,7 @@ function normalize(d){
   out.goal = Math.min(7, Math.max(1, Math.round(num(d.goal, 3)) || 3));
   out.exNotes = {};
   if (d.exNotes && typeof d.exNotes === 'object') Object.entries(d.exNotes).slice(0, 300).forEach(([k, v]) => { const t = str(v, 300).trim(); if (t) out.exNotes[normName(str(k, 80))] = t; });
+  out.transition = [0,10,15,20,30,45].includes(d.transition) ? d.transition : 20;
   out.loudBeep = !!d.loudBeep; out.tapSound = d.tapSound !== false; out.autoRest = d.autoRest !== false; out.restDefault = [30,45,60,90,120].includes(d.restDefault) ? d.restDefault : 60;
   out.lastExport = ts(d.lastExport, null);
   out.programs = (Array.isArray(d.programs) ? d.programs : []).slice(0,10).map(cleanProg);
@@ -643,6 +644,10 @@ function viewSettings(){
   <div class="card row">
     <div class="grow"><b>Petit son à chaque rep comptée</b><div class="muted small">Quand tu touches le gros chiffre en mode Focus</div></div>
     <button class="btn ${db.tapSound !== false ? 'accent' : ''}" data-act="tapsound">${db.tapSound !== false ? 'Oui' : 'Non'}</button>
+  </div>
+  <div class="card row">
+    <div class="grow"><b>Chrono entre les exercices d’un circuit</b><div class="muted small">Échauffement et renforcement : entre chaque série. En fin de tour, c’est le repos du programme.</div></div>
+    <button class="btn accent" data-act="transition">${(db.transition ?? 20) ? (db.transition ?? 20) + ' s' : 'Aucun'}</button>
   </div>
   <h2>Mes kettlebells</h2><div class="card">
     <div class="bells">${bells.map(b => `<button data-act="rmbell" data-w="${b}">${b} kg ✕</button>`).join('')}</div>
@@ -1083,11 +1088,15 @@ function restAfterTick(i, j){
   if (!db.autoRest || !db.draft) return;
   const d = db.draft, ex = d.exercises[i];
   if (!Number.isInteger(ex.bi)) return startRest(db.restDefault || 60);
-  const b = d.blocks?.[ex.bi]; if (!b || b.emom || !b.rest) return;
+  const b = d.blocks?.[ex.bi]; if (!b || b.emom) return;
+  const trans = db.transition ?? 20;   // short timer between moves of a circuit / warm-up
   if (b.circuit){
     const mates = d.exercises.filter(e => e.bi === ex.bi);
-    if (mates.every(e => !e.sets[j] || e.sets[j].done)) startRest(b.rest);   // round j finished
-  } else startRest(b.rest);
+    const roundDone = mates.every(e => !e.sets[j] || e.sets[j].done);
+    if (roundDone && b.rest) startRest(b.rest, 'Repos fin de tour');
+    else if (trans) startRest(trans, roundDone ? 'Tour suivant' : 'Exercice suivant');
+  } else if (b.rest) startRest(b.rest);
+  else if (trans) startRest(trans, 'Transition');
 }
 function stopRest(){
   rest = null; clearInterval(window._restTimer); if (db.draft?.rest){ delete db.draft.rest; save(false); }
@@ -1102,10 +1111,10 @@ function renderRest(){
   if (left <= 0 && !rest.ring){ rest.ring = true; persistRest(); beep(3); flash(); setTimeout(() => { if (rest && rest.ring) stopRest(); }, 4000); }
   if (!el){ el = document.createElement('div'); el.id = 'resttimer'; el.className = 'rest off'; document.body.appendChild(el);
     el.getBoundingClientRect(); requestAnimationFrame(() => el.classList.remove('off')); }
-  const state = rest.ring ? 'go' : 'run';
+  const state = (rest.ring ? 'go:' : 'run:') + rest.label;   // a new timer label rebuilds the bar
   if (el.dataset.state !== state){          // rebuild only on state change so taps on +15 s / ✕ are never lost
     el.dataset.state = state; el.classList.toggle('go', rest.ring);
-    el.innerHTML = `<div class="clock" id="restclock"></div><div class="grow small">${rest.ring ? (rest.label === 'Repos' ? 'C’est reparti 💪' : 'Terminé ✓') : esc(rest.label)}</div>
+    el.innerHTML = `<div class="clock" id="restclock"></div><div class="grow small">${rest.ring ? (String(rest.label).startsWith('Effort') ? 'Terminé ✓' : 'C’est reparti 💪') : esc(rest.label)}</div>
       ${rest.ring ? '' : `<button class="btn" data-act="restplus">+15 s</button>`}<button class="btn" data-act="reststop">✕</button>`;
   }
   $('#restclock', el).textContent = rest.ring ? 'GO !' : fmtDur(left);
@@ -1395,6 +1404,7 @@ document.addEventListener('click', async e => {
       const t = a === 'exnotesave' ? ($('#exnotetext')?.value || '').trim().slice(0, 300) : '';
       db.exNotes = db.exNotes || {}; if (t) db.exNotes[normName(ex.name)] = t; else delete db.exNotes[normName(ex.name)];
       save(); closeModal(); if (focus) renderFocus(); renderSession(true); toast(t ? 'Note enregistrée' : 'Note effacée'); break; }
+    case 'transition': { const opts = [0,10,15,20,30,45], k = opts.indexOf(db.transition ?? 20); db.transition = opts[(k + 1) % opts.length]; save(); render(); break; }
     case 'loudbeep': db.loudBeep = !db.loudBeep; save(); render(); break;
     case 'emompause': if (emom){ if (emom.pausedAt){ emom.pausedMs += Date.now() - emom.pausedAt; emom.pausedAt = null; } else emom.pausedAt = Date.now();
       if (db.draft?.emom){ db.draft.emom.pausedAt = emom.pausedAt; db.draft.emom.pausedMs = emom.pausedMs; save(); } renderEmom(); } break;
