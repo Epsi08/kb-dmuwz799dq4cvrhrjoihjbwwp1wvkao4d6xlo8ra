@@ -302,6 +302,10 @@ function normalize(d){
   out.exNotes = {};
   if (d.exNotes && typeof d.exNotes === 'object') Object.entries(d.exNotes).slice(0, 300).forEach(([k, v]) => { const t = str(v, 300).trim(); if (t) out.exNotes[normName(str(k, 80))] = t; });
   out.transition = [0,10,15,20,30,45].includes(d.transition) ? d.transition : 20;
+  out.syncKey = str(d.syncKey, 60).replace(/[^A-Za-z0-9_-]/g, '');
+  out.progSyncAt = ts(d.progSyncAt, 0);
+  out.progHidden = (Array.isArray(d.progHidden) ? d.progHidden : []).slice(0, 20).map(x => cleanId(x));
+  out.syncErr = str(d.syncErr, 80);
   out.loudBeep = !!d.loudBeep; out.tapSound = d.tapSound !== false; out.autoRest = d.autoRest !== false; out.restDefault = [30,45,60,90,120].includes(d.restDefault) ? d.restDefault : 60;
   out.lastExport = ts(d.lastExport, null);
   out.programs = (Array.isArray(d.programs) ? d.programs : []).slice(0,10).map(cleanProg);
@@ -426,6 +430,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   if (db.draft){ keepAwake(true); unlockAudio(); if (emom) renderEmom(); }
   if (!$('.sheet') && !$('#modal')) render();          // week strip / goal may be stale
+  syncProgrammes(false);
 });
 
 /* ---------- tabs ---------- */
@@ -653,6 +658,13 @@ function viewSettings(){
     <div class="grow"><b>Lancer le repos quand je coche une série</b><div class="muted small">Durée : la dernière choisie (${db.restDefault || 60} s)</div></div>
     <button class="btn ${db.autoRest ? 'accent' : ''}" data-act="autorest">${db.autoRest ? 'Oui' : 'Non'}</button>
   </div>
+  <h2>Mise à jour automatique des programmes</h2><div class="card">
+    ${db.syncKey ? `<div class="row"><div class="grow"><b>${db.syncErr ? 'À vérifier ⚠️' : 'Activée ✓'}</b><div class="muted small">${db.syncErr ? `<span style="color:var(--danger)">${esc(db.syncErr)}</span>` : db.progSyncAt ? 'Dernière mise à jour : ' + esc(fmtDate(db.progSyncAt)) : 'En attente de la première synchro'}</div></div>
+      <button class="btn accent" data-act="syncnow">Vérifier</button></div>
+      <button class="btn danger full" style="margin-top:10px" data-act="synckeydel">Retirer la clé</button>`
+    : `<p class="muted small" style="margin:0 0 10px">Colle la clé que Claude t’a donnée : tes programmes se mettront à jour tout seuls, sans import.</p>
+      <div class="row"><input class="field grow" id="synckey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clé de synchro"><button class="btn accent" data-act="synckeyset">Activer</button></div>`}
+  </div>
   <h2>Mes programmes</h2><div class="card">
     ${db.programs.length ? db.programs.map(x => `<div class="row" style="padding:6px 0"><div class="grow"><b>${esc(x.name)}</b><div class="muted small">${esc(x.source)} · ${progDone(x)} / ${progSlots(x).length} séances</div></div>${x.id === db.activeProgram ? '<span class="pill">en cours</span>' : `<button class="btn accent" data-act="progfollow" data-id="${x.id}">Suivre</button>`}<button class="btn danger" data-act="rmprog" data-id="${x.id}" aria-label="Retirer">✕</button></div>`).join('') : '<p class="muted small" style="margin:0">Aucun programme. Importe un fichier programme avec le bouton Importer ci-dessous.</p>'}
   </div>
@@ -684,7 +696,7 @@ function viewSettings(){
   <p class="muted small" style="text-align:center;margin-top:26px">Carnet Kettlebell · v1</p>`;
 }
 async function exportData(){
-  const data = JSON.stringify({...db, draft:null}, null, 1);
+  const data = JSON.stringify({...db, draft:null, syncKey:''}, null, 1);   // the sync key never leaves the phone
   const name = `carnet-kettlebell-${new Date().toISOString().slice(0,10)}.json`;
   const file = new File([data], name, {type:'application/json'});
   try {
@@ -701,7 +713,7 @@ function importData(file){
       if (raw && raw.type === 'kb-programme'){
         const pg = cleanProg(raw); if (!pg.weeks.length) throw new Error();
         const had = db.programs.some(x => x.id === pg.id);
-        db.programs = [...db.programs.filter(x => x.id !== pg.id), pg];
+        db.programs = [...db.programs.filter(x => x.id !== pg.id), pg]; db.progHidden = (db.progHidden || []).filter(x => x !== pg.id);
         // a new programme does not replace the one being followed; it waits in Réglages until "Suivre"
         const keep = db.activeProgram && db.activeProgram !== pg.id && db.programs.some(x => x.id === db.activeProgram);
         if (!keep) db.activeProgram = pg.id;
@@ -712,7 +724,7 @@ function importData(file){
       const d = normalize({...raw, draft:null}), n = d.sessions.length;
       ask(`Remplacer ton carnet actuel par cette sauvegarde (${n} séance${n>1?'s':''}) ?`, 'Remplacer').then(ok => {
         if (!ok) return; closeModal(true);
-        d.draft = db.draft; db = d; save(); render(); toast('Carnet restauré'); });
+        d.draft = db.draft; d.syncKey = db.syncKey; d.progSyncAt = db.progSyncAt; d.progHidden = db.progHidden; db = d; save(); render(); toast('Carnet restauré'); });
     } catch(e){ toast('Fichier non reconnu', true); }
   };
   r.readAsText(file);
@@ -1442,6 +1454,9 @@ document.addEventListener('click', async e => {
     case 'allreps': { const ex = db.draft?.exercises[i]; if (!ex) return; const k = ex.mode==='time' ? 'secs' : 'reps', step = ex.mode==='time' ? 5 : 1;
       const v = Math.max(0, (ex.sets[0]?.[k] || 0) + (+b.dataset.d) * step); ex.sets.forEach(x => x[k] = v); save();
       const r = $('#em-r' + i); if (r) r.value = v; else renderSession(true); break; }
+    case 'syncnow': syncProgrammes(true); break;
+    case 'synckeyset': setSyncKey($('#synckey')?.value); break;
+    case 'synckeydel': if (await ask('Retirer la clé ? Les programmes déjà chargés restent, mais ne se mettront plus à jour.', 'Retirer')){ db.syncKey = ''; db.syncErr = ''; save(false); closeModal(); render(); } break;
     case 'tapsound': db.tapSound = db.tapSound === false; save(); render(); break;
     case 'exnote': noteModal(i); break;
     case 'side': { const ex = db.draft?.exercises[i], st = ex?.sets[j]; if (!st) return;
@@ -1468,7 +1483,7 @@ document.addEventListener('click', async e => {
     case 'progfollow': db.activeProgram = id; save(); tab = 'home'; render(); toast('Programme suivi : ' + (db.programs.find(x => x.id === id)?.name || '')); break;
     case 'progpick': { const pg = db.programs.find(x => x.id === db.activeProgram); if (pg) progPicker(pg); break; }
     case 'proginfo': { const pg = db.programs.find(x => x.id === id); if (pg) modal(`<h3>${esc(pg.name)}</h3><p class="muted small">${esc(pg.source)}</p><p>${esc(pg.intro)}</p>${pg.locked ? `<p class="muted small">🔒 ${esc(pg.locked)}</p>` : ''}`); break; }
-    case 'rmprog': if (await confirm('Retirer ce programme ? Tes séances déjà faites restent.', 'Retirer')){ db.programs = db.programs.filter(x => x.id !== id); if (db.activeProgram === id) db.activeProgram = db.programs[0]?.id || null; save(); render(); } break;
+    case 'rmprog': if (await confirm('Retirer ce programme ? Tes séances déjà faites restent.', 'Retirer')){ db.programs = db.programs.filter(x => x.id !== id); db.progHidden = [...new Set([...(db.progHidden || []), id])]; if (db.activeProgram === id) db.activeProgram = db.programs[0]?.id || null; save(); render(); } break;
     case 'focus': openFocus(); break;
     case 'focusclose': closeFocus(); break;
     case 'focusfinish': closeFocus(); finishModal(); break;
@@ -1499,8 +1514,52 @@ document.addEventListener('change', e => {
   if (e.target.id === 'importfile' && e.target.files[0]){ importData(e.target.files[0]); e.target.value = ''; }
 });
 
+/* ---------- programme sync: encrypted bundle (progs.enc) published with the app, key kept on the phone ---------- */
+let lastSyncTry = 0;
+const b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const b64url = t => b64(t.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - t.length % 4) % 4));
+async function syncProgrammes(manual, tryKey){
+  const k = tryKey || db.syncKey;
+  if (!k || !crypto?.subtle) return 'nokey';
+  if (!manual && Date.now() - lastSyncTry < 10 * 60000) return 'later';   // at most every 10 min in the background
+  lastSyncTry = Date.now();
+  try {
+    let res;
+    try { res = await fetch('progs.enc?t=' + Date.now(), {cache:'no-store'}); } catch(e){ res = null; }
+    if (!res){ if (manual) toast('Pas de connexion, réessaie plus tard', true); return 'net'; }
+    if (!res.ok){ if (manual) toast('Fichier de programmes introuvable', true); return 'net'; }
+    const raw = b64((await res.text()).trim());
+    let plain;
+    try {
+      const key = await crypto.subtle.importKey('raw', b64url(k), 'AES-GCM', false, ['decrypt']);
+      plain = await crypto.subtle.decrypt({name:'AES-GCM', iv:raw.slice(0, 12), additionalData:new TextEncoder().encode('kb-carnet')}, key, raw.slice(12));
+    } catch(e){ if (manual) toast('Clé incorrecte', true); if (!tryKey && db.syncKey){ db.syncErr = 'La clé ne correspond plus : recolle la nouvelle clé'; save(false); } return 'badkey'; }
+    if (tryKey){ db.syncKey = tryKey; db.progSyncAt = 0; }   // a key is only kept once it has opened the bundle
+    const bundle = JSON.parse(new TextDecoder().decode(plain));
+    if (bundle?.type !== 'kb-sync' || !Array.isArray(bundle.programmes)) throw new Error('format');
+    const updated = ts(bundle.updated, 0);
+    if (updated && updated <= (db.progSyncAt || 0)){ if (manual) toast('Programmes déjà à jour'); return 'same'; }
+    bundle.programmes.slice(0, 10).forEach(p => {
+      const pg = cleanProg(p); if (!pg.weeks.length || (db.progHidden || []).includes(pg.id)) return;   // removed by the user: stays removed
+      db.programs = [...db.programs.filter(x => x.id !== pg.id), pg].slice(-10);
+    });
+    db.syncErr = '';
+    if (!db.programs.some(x => x.id === db.activeProgram)) db.activeProgram = db.programs[0]?.id || null;
+    db.progSyncAt = updated; save(false);
+    if (!$('.sheet') && !$('#modal')) render();
+    toast('Programmes mis à jour ✓');
+    return 'ok';
+  } catch(e){ if (manual) toast('Fichier de programmes illisible', true); return 'error'; }
+}
+async function setSyncKey(k){
+  k = String(k || '').trim().replace(/[^A-Za-z0-9_-]/g, '');
+  if (k.length < 40){ toast('Clé incomplète', true); return; }
+  const r = await syncProgrammes(true, k);
+  if (r === 'ok' || r === 'same'){ save(false); render(); }
+}
 try { render(); } catch(e){ console.error(e); $('#app').innerHTML = '<div class="wrap"><h1>Oups</h1><p class="sub">Le carnet n’a pas pu s’afficher. Va dans Réglages pour importer ta dernière sauvegarde.</p></div>'; }
-if (db.draft && Date.now() - (db.draft.lastAct || db.draft.start) < 4*3600000) openSession();   // stale drafts wait on the home screen
+if (db.draft && Date.now() - (db.draft.lastAct || db.draft.start) < 4*3600000) openSession();
+setTimeout(() => syncProgrammes(false), 1500);   // stale drafts wait on the home screen
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>

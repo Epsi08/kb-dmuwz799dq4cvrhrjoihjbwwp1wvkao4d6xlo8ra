@@ -1,0 +1,5 @@
+# defensive: private programme files and keys never belong here
+*.json
+!manifest.json
+cle_sync*
+_*
