@@ -2,7 +2,7 @@
 // App shell served from cache at once, refreshed in the background (new version on next launch).
 // Bump CACHE whenever a file changes. Only delete caches with our own prefix:
 // other apps share this origin (epsi08.github.io).
-const CACHE = 'kb-carnet-v8';
+const CACHE = 'kb-carnet-v9';
 const PREFIXE = 'kb-carnet-';
 const ASSETS = ['./', './index.html', './jakarta.woff2', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 

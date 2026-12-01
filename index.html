@@ -211,6 +211,8 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .mile{padding:10px 0;border-bottom:1px solid var(--line)}
 .mile:last-child{border-bottom:0}
 .mico{font-size:24px;width:36px;text-align:center}
+.bells .other{background:transparent;border:1px dashed var(--line);color:var(--muted)}
+.focus .kg{color:var(--text);border:0}
 .hidden{display:none!important}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important}
@@ -315,6 +317,7 @@ const fmtDur = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s/360
 const fmtMin = s => { const m = Math.round(s/60); return m < 60 ? `${m} min` : `${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')}`; };
 const fmtDate = ts => new Date(ts).toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'});
 const fmtShort = ts => new Date(ts).toLocaleDateString('fr-FR', {day:'numeric', month:'short'});
+const fmtKg = n => String(Math.round(n * 100) / 100).replace('.', ',');
 const fmtNum = n => Math.round(n).toLocaleString('fr-FR');
 function weekStart(ts){ const d = new Date(ts); d.setHours(0,0,0,0); const day = (d.getDay()+6)%7; d.setDate(d.getDate()-day); return d.getTime(); }
 function toast(msg, bad){
@@ -837,7 +840,7 @@ function renderSession(keepScroll){
         <div class="row" style="margin-top:6px"><div class="step grow"><button data-act="allreps" data-ex="${i}" data-d="-1">−</button><input readonly value="${v}"><span class="u">${unit} / min</span><button data-act="allreps" data-ex="${i}" data-d="1">+</button></div>
           <span class="kgtag">${ex.weight ? ex.weight + ' kg' : 'sans charge'}</span></div>
         <div class="bells" style="margin-top:10px"><button class="${!ex.weight?'on':''}" data-act="weight" data-ex="${i}" data-w="0">Sans</button>
-          ${[...new Set([...bells, ex.weight].filter(Boolean))].sort((a,b)=>a-b).map(w => `<button class="${ex.weight===w?'on':''}" data-act="weight" data-ex="${i}" data-w="${w}">${w} kg</button>`).join('')}</div>
+          ${[...new Set([...bells, ex.weight].filter(Boolean))].sort((a,b)=>a-b).map(w => `<button class="${ex.weight===w?'on':''}" data-act="weight" data-ex="${i}" data-w="${w}">${fmtKg(w)} kg</button>`).join('')}<button class="other" data-act="wother" data-ex="${i}">✎ Autre…</button></div>
         <p class="muted small" style="margin:10px 0 0">Les minutes se cochent toutes seules avec le minuteur EMOM.</p></div>`;
       return;
     }
@@ -848,7 +851,7 @@ function renderSession(keepScroll){
       <div class="ex-last">${last ? `Dernière fois (${fmtShort(last.when)}) : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
       <div class="bells" style="margin-bottom:8px">
         <button class="${!ex.weight?'on':''}" data-act="weight" data-ex="${i}" data-w="0">Sans</button>
-        ${[...new Set([...bells, ex.weight].filter(Boolean))].sort((a,b)=>a-b).map(b => `<button class="${ex.weight===b?'on':''}" data-act="weight" data-ex="${i}" data-w="${b}">${b} kg</button>`).join('')}
+        ${[...new Set([...bells, ex.weight].filter(Boolean))].sort((a,b)=>a-b).map(b => `<button class="${ex.weight===b?'on':''}" data-act="weight" data-ex="${i}" data-w="${b}">${fmtKg(b)} kg</button>`).join('')}<button class="other" data-act="wother" data-ex="${i}">✎ Autre…</button>
       </div>`;
     ex.sets.forEach((s, j) => {
       const val = ex.mode === 'time' ? s.secs : s.reps;
@@ -956,7 +959,7 @@ function renderFocus(enter){
       ${time ? `<div class="giant">${st.secs}</div>` : `<button class="giant tapcount" data-act="ftap" aria-label="Ajouter une répétition">${st.reps}</button>`}
       ${time ? '' : `<div class="muted small">Touche le chiffre pour compter (repart de 1) · <button class="linkbtn" data-act="fzero">remettre à 0</button></div>`}
       <div class="unit">${time ? 'secondes' : 'répétitions'}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>
-      <div class="adj"><button data-act="fdec" aria-label="Moins">−</button><span class="kg">${ex.weight ? ex.weight + ' kg' : 'Sans charge'}</span><button data-act="finc" aria-label="Plus">+</button></div>
+      <div class="adj"><button data-act="fdec" aria-label="Moins">−</button><button class="kg" data-act="wother" data-ex="${focus.i}" aria-label="Changer la charge">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'Sans charge'} ✎</button><button data-act="finc" aria-label="Plus">+</button></div>
     </div>
     <div class="chips" style="justify-content:center;margin-bottom:12px">${time ? `<button data-act="effort" data-ex="${focus.i}">▶ Lancer ${st.secs} s</button>` : ''}${[30,60,90].map(t=>`<button data-act="rest" data-t="${t}">Repos ${t<60?t+' s':(t/60)+' min'}</button>`).join('')}</div>
     <div class="nav"><button data-act="fprev" ${idx<=0?'disabled style="opacity:.4"':''}>← Préc.</button>
@@ -1355,6 +1358,16 @@ document.addEventListener('click', async e => {
     case 'pickcustom': addExercise($('#customex').value, 'reps'); break;
     case 'mode': upd(d => { d.exercises[i].mode = b.dataset.m; }); break;
     case 'weight': upd(d => { d.exercises[i].weight = +b.dataset.w; }); break;
+    case 'wother': { const ex = db.draft?.exercises[i]; if (!ex) return;
+      modal(`<h3>Charge · ${esc(ex.name)}</h3>
+        <p class="muted small" style="margin-top:-6px">Pour cet exercice seulement (ex. 6 ou 4,5). 0 = sans charge.</p>
+        <div class="row"><input class="field grow" id="wval" type="text" inputmode="decimal" value="${ex.weight ? fmtKg(ex.weight) : ''}" placeholder="kg" style="font-size:24px;font-weight:800;text-align:center"><span style="font-weight:800">kg</span></div>
+        <button class="big-btn" style="margin-top:12px" data-act="wsave" data-ex="${i}">Valider</button>`);
+      setTimeout(() => $('#wval')?.focus(), 350); break; }
+    case 'wsave': { const ex = db.draft?.exercises[i]; if (!ex) return;
+      const v = parseFloat(String($('#wval')?.value || '0').replace(',', '.'));
+      if (!(v >= 0 && v < 200)){ toast('Charge invalide', true); return; }
+      ex.weight = Math.round(v * 100) / 100; save(); closeModal(); if (focus) renderFocus(); renderSession(true); toast(ex.weight ? fmtKg(ex.weight) + ' kg' : 'Sans charge'); break; }
     case 'inc': case 'dec': upd(d => { const ex = d.exercises[i], s = ex.sets[j], k = ex.mode==='time' ? 'secs' : 'reps', step = ex.mode==='time' ? 5 : 1;
       s[k] = Math.max(0, (s[k]||0) + (a==='inc' ? step : -step)); }); break;
     case 'check': { justChecked = i+':'+j; let now = false; upd(d => { const s = d.exercises[i].sets[j]; s.done = !s.done; now = s.done; }); justChecked = null;
