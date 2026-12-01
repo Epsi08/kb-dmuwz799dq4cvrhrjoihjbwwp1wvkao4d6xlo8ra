@@ -2,9 +2,9 @@
 // App shell served from cache at once, refreshed in the background (new version on next launch).
 // Bump CACHE whenever a file changes. Only delete caches with our own prefix:
 // other apps share this origin (epsi08.github.io).
-const CACHE = 'kb-carnet-v11';
+const CACHE = 'kb-carnet-v12';
 const PREFIXE = 'kb-carnet-';
-const ASSETS = ['./', './index.html', './jakarta.woff2', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './jakarta.woff2', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './img/mvt/MAHcdRi3sRw.jpg', './img/mvt/MAHcdSeIDvc.jpg', './img/mvt/MAHcdTovRjo.jpg', './img/mvt/MAHcdV9PM_c.jpg', './img/mvt/MAHcdWmq06g.jpg', './img/mvt/MAHcdXOxHvQ.jpg', './img/mvt/MAHcdXWG6Yk.jpg', './img/mvt/MAHcdY65ugQ.jpg', './img/mvt/MAHcdZC9Dss.jpg', './img/mvt/MAHcdebquUo.jpg', './img/mvt/MAHcdfaECQ4.jpg', './img/mvt/MAHcdg5s4wo.jpg', './img/mvt/MAHcdgGCQE0.jpg', './img/mvt/MAHcdh1tQjQ.jpg', './img/mvt/MAHcdhznXJg.jpg', './img/mvt/MAHcdiQGNec.jpg', './img/mvt/MAHcdiqEk-U.jpg', './img/mvt/MAHcdjI7-os.jpg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(ASSETS.map(a => c.add(a)))));

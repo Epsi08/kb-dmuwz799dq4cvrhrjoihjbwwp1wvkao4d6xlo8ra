@@ -213,6 +213,24 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .mico{font-size:24px;width:36px;text-align:center}
 .bells .other{background:transparent;border:1px dashed var(--line);color:var(--muted)}
 .focus .adj button.kg{width:auto;height:auto;min-height:44px;white-space:nowrap;border-radius:99px;font-size:16px;color:var(--text);padding:8px 16px;border:0}
+.cpics{display:flex;gap:8px;margin:6px 0 8px}
+.cpics .pic{width:84px;height:84px}
+.pic{position:relative;border-radius:16px;overflow:hidden;background:var(--card2);padding:0;border:0;flex:none}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic b{position:absolute;right:5px;top:5px;background:var(--accent);color:var(--on-accent);border-radius:50%;width:20px;height:20px;font-size:11px;display:flex;align-items:center;justify-content:center}
+.pic.noimg{display:none}
+.fpics{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:420px;margin:6px 0 2px}
+.fpics .pic{aspect-ratio:1;width:100%}
+.fpics .pic span{position:absolute;left:8px;bottom:8px;background:rgba(20,20,25,.8);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700}
+.focus .giant.sm{font-size:min(26vw,120px)}
+.mpics{display:grid;grid-template-columns:1fr;gap:10px}
+.mpics figure{margin:0;border-radius:18px;overflow:hidden;background:var(--card2)}
+.mpics img{width:100%;display:block}
+.mpics figcaption{padding:8px 12px;font-weight:700;font-size:14px}
+.check.side{width:44px;height:44px;font-size:15px;font-weight:800;color:var(--muted)}
+.check.side.on{color:#06210f}
+.check.side[data-s=dr]{justify-self:end}
+.fpics{max-width:min(420px,40vh)!important}
 .hidden{display:none!important}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none!important}
@@ -255,12 +273,13 @@ function blank(){ return {v:1, bells:[12], goal:3, autoRest:true, restDefault:60
    so a hand-edited backup can neither crash render() nor inject markup (ids/numbers are interpolated). */
 const num = (v, d=0) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 1e6 ? n : d; };
 const ts = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 1e12 && n < 1e14 ? n : d; };   // epoch ms (num() caps at 1e6)
+const cleanImg = a => (Array.isArray(a) ? a : []).slice(0, 2).map(x => String(x ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)).filter(Boolean);
 const cleanId = v => String(v ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 40) || uid();
 const str = (v, max=500) => typeof v === 'string' ? v.slice(0, max) : '';
 function cleanEx(ex){ ex = ex && typeof ex === 'object' ? ex : {};
   return {name:str(ex.name,80) || 'Exercice', mode: ex.mode === 'time' ? 'time' : 'reps', weight:num(ex.weight),
-    ...(ex.block ? {block:str(ex.block,80)} : {}), ...(ex.target ? {target:str(ex.target,100)} : {}), ...(Number.isInteger(ex.bi) ? {bi:int(ex.bi,0,20,0)} : {}), ...(ex.goal ? {goal:str(ex.goal,120)} : {}), ...(ex.cue ? {cue:str(ex.cue,160)} : {}), ...(safeUrl(ex.video) ? {video:str(ex.video,300)} : {}),
-    sets:(Array.isArray(ex.sets) ? ex.sets : []).slice(0,50).map(x => ({reps:Math.round(num(x?.reps)), secs:Math.round(num(x?.secs)), ...(x && 'done' in x ? {done:!!x.done} : {})}))}; }
+    ...(ex.block ? {block:str(ex.block,80)} : {}), ...(ex.target ? {target:str(ex.target,100)} : {}), ...(Number.isInteger(ex.bi) ? {bi:int(ex.bi,0,20,0)} : {}), ...(cleanImg(ex.img).length ? {img:cleanImg(ex.img)} : {}), ...(ex.goal ? {goal:str(ex.goal,120)} : {}), ...(ex.cue ? {cue:str(ex.cue,160)} : {}), ...(safeUrl(ex.video) ? {video:str(ex.video,300)} : {}),
+    sets:(Array.isArray(ex.sets) ? ex.sets : []).slice(0,50).map(x => ({reps:Math.round(num(x?.reps)), secs:Math.round(num(x?.secs)), ...(x && 'done' in x ? {done:!!x.done} : {}), ...(x?.dr ? {dr:true} : {}), ...(x?.ga ? {ga:true} : {})})), ...('sides' in ex ? {sides:!!ex.sides} : {})}; }
 const int = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Math.round(num(v, d))));
 function cleanBlock(b){ b = b && typeof b === 'object' ? b : {};
   const em = b.emom && typeof b.emom === 'object' ? {minutes:int(b.emom.minutes,1,60,20), tasks:(Array.isArray(b.emom.tasks) ? b.emom.tasks : []).slice(0,10).map(t => str(t,120)).filter(Boolean)} : null;
@@ -272,7 +291,7 @@ function cleanProg(pg){ pg = pg && typeof pg === 'object' ? pg : {};
       sessions:(Array.isArray(w?.sessions) ? w.sessions : []).slice(0,7).map(se => ({code:str(se?.code,4), title:str(se?.title,100),
         blocks:(Array.isArray(se?.blocks) ? se.blocks : []).slice(0,12).map(b => ({...cleanBlock(b),
           ex:(Array.isArray(b?.ex) ? b.ex : []).slice(0,12).map(e => ({name:str(e?.name,80) || 'Exercice', sets:int(e?.sets,1,20,3), reps:int(e?.reps,0,500,0), secs:int(e?.secs,0,3600,0), target:str(e?.target,100), bw:!!e?.bw,
-            max:int(e?.max,0,3600,0), cue:str(e?.cue,160), video:safeUrl(str(e?.video,300))}))}))}))}))}; }
+            max:int(e?.max,0,3600,0), cue:str(e?.cue,160), video:safeUrl(str(e?.video,300)), img:cleanImg(e?.img)}))}))}))}))}; }
 const cleanRef = r => r && typeof r === 'object' ? {id:cleanId(r.id), w:int(r.w,0,99,0), s:int(r.s,0,9,0)} : null;
 function normalize(d){
   d = d && typeof d === 'object' ? d : {};
@@ -768,8 +787,10 @@ function progSessionDraft(pg, w, s){
         else if (run.rpe >= 3) goal = 'c’était dur la dernière fois : même objectif';
         else if (emomHold) goal = 'on consolide avant d’ajouter des reps';
       }
-      const ex = {name:e.name, mode:time ? 'time' : 'reps', weight: e.bw ? 0 : (mine ? mine.weight : any ? any.ex.weight : defaultBell()), sets, block:b.name, bi, target:e.target,
-        ...(e.cue ? {cue:e.cue} : {}), ...(e.video ? {video:e.video} : {}), ...(goal ? {goal} : {})};
+      // one arm / one leg at a time → two ticks per set (D then G)
+      const sides = !b.emom && (mine && 'sides' in mine ? !!mine.sides : /chaque côté|par côté|par bras|par jambe|par pied|\b\d{1,2}\s*\+\s*\d{1,2}\b|\b\d{1,2}\s*\/\s*\d{1,2}\b|gauche \+|\+ ?1 à droite/i.test(e.target || ''));
+      const ex = {name:e.name, mode:time ? 'time' : 'reps', weight: e.bw ? 0 : (mine ? mine.weight : any ? any.ex.weight : defaultBell()), sets, block:b.name, bi, target:e.target, sides,
+        ...(e.cue ? {cue:e.cue} : {}), ...(e.video ? {video:e.video} : {}), ...(e.img?.length ? {img:e.img} : {}), ...(goal ? {goal} : {})};
       return {ex, mine, allDone, atMax: !e.max || sets.every(x => x[k] >= e.max), progressed: goal.startsWith('+')};
     });
     const ranged = b.setsMax || b.ex.some(e => e.max);
@@ -840,7 +861,7 @@ function renderSession(keepScroll){
     if (planned && d.blocks?.[ex.bi]?.emom){   // EMOM exercise: one compact card, one reps setting for every minute
       const doneN = ex.sets.filter(x => x.done).length, v = ex.sets[0]?.[ex.mode==='time'?'secs':'reps'] || 0;
       html += `<div class="ex" data-ex="${i}"><div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>${ex.video ? `<a class="btn techbtn" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Technique</a>` : ''}<span class="pill">${doneN} / ${ex.sets.length} min</span></div>
-        ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline">📈 Aujourd’hui : ${esc(exSummary({...ex, sets:ex.sets.map(x => ({...x, done:false}))}))} · ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, i)}
+        ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline">📈 Aujourd’hui : ${esc(exSummary({...ex, sets:ex.sets.map(x => ({...x, done:false}))}))} · ${esc(ex.goal)}</div>` : ''}${picsHtml(ex, i)}${ex.cue ? `<div class="cue">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, i)}
         <div class="ex-last">${last ? `Dernière fois : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
         <div class="row" style="margin-top:6px"><div class="step grow"><button data-act="allreps" data-ex="${i}" data-d="-1">−</button><input readonly value="${v}"><span class="u">${unit} / min</span><button data-act="allreps" data-ex="${i}" data-d="1">+</button></div>
           <span class="kgtag">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'sans charge'}</span></div>
@@ -852,7 +873,7 @@ function renderSession(keepScroll){
     html += `<div class="ex" data-ex="${i}">
       <div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>${ex.video ? `<a class="btn techbtn" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Technique</a>` : ''}
         ${planned ? '' : `<div class="seg"><button class="${ex.mode!=='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="reps">Reps</button><button class="${ex.mode==='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="time">Temps</button></div>`}</div>
-      ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline">📈 Aujourd’hui : ${esc(exSummary({...ex, sets:ex.sets.map(x => ({...x, done:false}))}))} · ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, i)}
+      ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline">📈 Aujourd’hui : ${esc(exSummary({...ex, sets:ex.sets.map(x => ({...x, done:false}))}))} · ${esc(ex.goal)}</div>` : ''}${picsHtml(ex, i)}${ex.cue ? `<div class="cue">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, i)}
       <div class="ex-last">${last ? `Dernière fois (${fmtShort(last.when)}) : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
       <div class="bells" style="margin-bottom:8px">
         <button class="${!ex.weight?'on':''}" data-act="weight" data-ex="${i}" data-w="0">Sans</button>
@@ -863,11 +884,14 @@ function renderSession(keepScroll){
       html += `<div class="set ${s.done?'done':''}">
         <div class="n">${j+1}</div>
         <div class="step"><button data-act="dec" data-ex="${i}" data-set="${j}">−</button><input type="number" inputmode="numeric" data-in="${i}:${j}" value="${val||''}" placeholder="0"><span class="u">${unit}</span><button data-act="inc" data-ex="${i}" data-set="${j}">+</button></div>
-        <div class="muted small" style="text-align:center">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'sans charge'}</div>
-        <button class="check ${s.done?'on':''} ${s.done && justChecked === i+':'+j ? 'pop' : ''}" data-act="check" data-ex="${i}" data-set="${j}">✓</button></div>`;
+        ${ex.sides ? `<button class="check side ${s.dr||s.done?'on':''}" data-act="side" data-s="dr" data-ex="${i}" data-set="${j}" aria-label="Côté droit">D</button>
+        <button class="check side ${s.ga||s.done?'on':''} ${s.done && justChecked === i+':'+j ? 'pop' : ''}" data-act="side" data-s="ga" data-ex="${i}" data-set="${j}" aria-label="Côté gauche">G</button></div>`
+        : `<div class="muted small" style="text-align:center">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'sans charge'}</div>
+        <button class="check ${s.done?'on':''} ${s.done && justChecked === i+':'+j ? 'pop' : ''}" data-act="check" data-ex="${i}" data-set="${j}">✓</button></div>`}`;
     });
     html += `<div class="ex-actions"><button class="btn" data-act="addset" data-ex="${i}">＋ Série</button>
       ${ex.sets.length ? `<button class="btn" data-act="rmset" data-ex="${i}">− Série</button>` : ''}
+      <button class="btn ${ex.sides ? 'accent' : ''}" data-act="sidestoggle" data-ex="${i}" aria-label="Gauche et droite séparées">G/D</button>
       <span class="grow"></span>${ex.mode === 'time' ? `<button class="btn" data-act="effort" data-ex="${i}">▶ ${ex.sets.find(x => !x.done)?.secs || ex.sets[0]?.secs || 30} s</button>` : ''}${planned ? '' : `<button class="btn danger" data-act="rmex" data-ex="${i}">Retirer</button>`}</div></div>`;
   });
   html += `<button class="big-btn" style="background:var(--card2);color:var(--text);box-shadow:none" data-act="addex">＋ Ajouter un exercice</button>
@@ -953,7 +977,7 @@ function renderFocus(enter){
   const ex = d.exercises[focus.i], st = ex.sets[focus.j], time = ex.mode === 'time';
   const last = lastFor(ex.name, d.id);
   el.innerHTML = `<div class="top"><button class="btn" data-act="focusclose" aria-label="Fermer">✕</button>
-      <div class="where">Exercice ${focus.i+1}/${d.exercises.length} · Série ${focus.j+1}/${ex.sets.length}</div>
+      <div class="where">Exercice ${focus.i+1}/${d.exercises.length} · Série ${focus.j+1}/${ex.sets.length}${ex.sides && !st.done ? (!st.dr ? ' · <b style="color:var(--accent)">côté droit</b>' : ' · <b style="color:var(--accent)">côté gauche</b>') : ''}</div>
       <span class="clock" id="fclock" style="font-size:17px">${fmtDur((Date.now()-d.start)/1000)}</span></div>
     ${bar}
     <div class="mid">
@@ -961,14 +985,15 @@ function renderFocus(enter){
       <div class="exname">${esc(ex.name)}</div>
       ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline" style="margin:0">📈 ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue" style="max-width:30ch;margin:4px auto 0">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, focus.i, true)}${ex.video ? `<a class="btn techbtn" style="margin-top:6px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique</a>` : ''}
       ${last ? `<div class="muted small">Dernière fois : ${esc(exSummary(last.ex))}</div>` : ''}
-      ${time ? `<div class="giant">${st.secs}</div>` : `<button class="giant tapcount" data-act="ftap" aria-label="Ajouter une répétition">${st.reps}</button>`}
+      ${picsHtml(ex, focus.i, true)}
+      ${time ? `<div class="giant${okImgs(ex).length ? ' sm' : ''}">${st.secs}</div>` : `<button class="giant tapcount${okImgs(ex).length ? ' sm' : ''}" data-act="ftap" aria-label="Ajouter une répétition">${st.reps}</button>`}
       ${time ? '' : `<div class="muted small">Touche le chiffre pour compter (repart de 1) · <button class="linkbtn" data-act="fzero">remettre à 0</button></div>`}
       <div class="unit">${time ? 'secondes' : 'répétitions'}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>
       <div class="adj"><button data-act="fdec" aria-label="Moins">−</button><button class="kg" data-act="wother" data-ex="${focus.i}" aria-label="Changer la charge">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'Sans charge'} ✎</button><button data-act="finc" aria-label="Plus">+</button></div>
     </div>
     <div class="chips" style="justify-content:center;margin-bottom:12px">${time ? `<button data-act="effort" data-ex="${focus.i}">▶ Lancer ${st.secs} s</button>` : ''}${[30,60,90].map(t=>`<button data-act="rest" data-t="${t}">Repos ${t<60?t+' s':(t/60)+' min'}</button>`).join('')}</div>
     <div class="nav"><button data-act="fprev" ${idx<=0?'disabled style="opacity:.4"':''}>← Préc.</button>
-      <button class="go" data-act="fnext">${st.done ? 'Suivante →' : 'Série faite ✓'}</button></div>`;
+      <button class="go" data-act="fnext">${st.done ? 'Suivante →' : ex.sides ? (!st.dr ? 'Droite faite ✓' : 'Gauche faite ✓') : 'Série faite ✓'}</button></div>`;
   if (enter && !reduceMotion) el.animate([{opacity:0, transform:'scale(.97)'},{opacity:1, transform:'none'}], {duration:220, easing:'cubic-bezier(.23,1,.32,1)'});
 }
 function focusStep(dir){
@@ -976,7 +1001,9 @@ function focusStep(dir){
   const list = allSets(), idx = list.findIndex(p => samePos(p, focus));
   if (dir > 0){
     if (focus.emom === undefined){ const st = db.draft.exercises[focus.i].sets[focus.j];
-      if (!st.done){ st.done = true; save(); if (navigator.vibrate) navigator.vibrate(30); restAfterTick(focus.i, focus.j); } }
+      if (!st.done && db.draft.exercises[focus.i].sides){ const k = !st.dr ? 'dr' : 'ga'; st[k] = true;
+        if (!(st.dr && st.ga)){ save(); if (navigator.vibrate) navigator.vibrate(15); renderFocus(); return; } }   // one side done, show the other
+      if (!st.done){ st.done = true; st.dr = st.ga = true; save(); if (navigator.vibrate) navigator.vibrate(30); restAfterTick(focus.i, focus.j); } }
     focus = list.slice(idx+1).find(p => !isDone(p)) || list.find(p => !isDone(p)) || {done:true};
   } else if (idx > 0) focus = list[idx-1];
   renderFocus();
@@ -1177,6 +1204,23 @@ function celebrate(){
               {duration:1100 + Math.random()*500, easing:'cubic-bezier(.23,1,.32,1)', fill:'forwards'});
   }
   setTimeout(() => box.remove(), 1800);
+}
+const imgSrc = id => `img/mvt/${id}.jpg`;
+const IMG_LABELS = ['Départ', 'Position clé'];
+const badImg = new Set();   // images not published yet: asked once, then skipped
+window.markBadImg = el => { badImg.add(el.dataset.id); el.parentNode.classList.add('noimg'); };
+const okImgs = ex => (ex.img || []).map((id, k) => ({id, k})).filter(o => !badImg.has(o.id));
+function picsHtml(ex, i, big){
+  const list = okImgs(ex); if (!list.length) return '';
+  return `<div class="${big ? 'fpics' : 'cpics'}">` + list.map(({id, k}) => `<button class="pic" data-act="pics" data-ex="${i}" aria-label="Agrandir">
+    <img src="${imgSrc(id)}" data-id="${id}" alt="${esc(ex.name)} – ${IMG_LABELS[k] || ''}" loading="lazy" onerror="markBadImg(this)"><b>${k + 1}</b>${big ? `<span>${IMG_LABELS[k] || ''}</span>` : ''}</button>`).join('') + `</div>`;
+}
+function picsModal(i){
+  const ex = db.draft?.exercises[i]; if (!ex || !okImgs(ex).length) return;
+  modal(`<h3>${esc(ex.name)}</h3>${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}
+    <div class="mpics">${okImgs(ex).map(({id, k}) => `<figure><img src="${imgSrc(id)}" data-id="${id}" alt="" onerror="markBadImg(this)"><figcaption>${k + 1} · ${IMG_LABELS[k] || ''}</figcaption></figure>`).join('')}</div>
+    ${ex.cue ? `<div class="cue" style="margin-top:10px">💡 ${esc(ex.cue)}</div>` : ''}
+    ${ex.video ? `<a class="btn techbtn" style="display:inline-block;margin-top:8px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique</a>` : ''}`);
 }
 const exNote = ex => db.exNotes?.[normName(ex.name)] || '';
 function noteBtn(ex, i, center){
@@ -1379,7 +1423,7 @@ document.addEventListener('click', async e => {
       ex.weight = Math.round(v * 100) / 100; save(); closeModal(); if (focus) renderFocus(); renderSession(true); toast(ex.weight ? fmtKg(ex.weight) + ' kg' : 'Sans charge'); break; }
     case 'inc': case 'dec': upd(d => { const ex = d.exercises[i], s = ex.sets[j], k = ex.mode==='time' ? 'secs' : 'reps', step = ex.mode==='time' ? 5 : 1;
       s[k] = Math.max(0, (s[k]||0) + (a==='inc' ? step : -step)); }); break;
-    case 'check': { justChecked = i+':'+j; let now = false; upd(d => { const s = d.exercises[i].sets[j]; s.done = !s.done; now = s.done; }); justChecked = null;
+    case 'check': { justChecked = i+':'+j; let now = false; upd(d => { const s = d.exercises[i].sets[j]; s.done = !s.done; now = s.done; if (!s.done){ delete s.dr; delete s.ga; } }); justChecked = null;
       if (now){ if (navigator.vibrate) navigator.vibrate(30); restAfterTick(i, j); } break; }
     case 'addset': upd(d => { const ex = d.exercises[i], p = ex.sets[ex.sets.length-1]; ex.sets.push({reps:p?.reps ?? 10, secs:p?.secs ?? 30, done:false}); }); break;
     case 'rmset': { const sets = db.draft.exercises[i].sets; if (sets[sets.length-1]?.done && !await confirm('La dernière série est déjà cochée. La supprimer ?', 'Supprimer')) return; upd(d => { d.exercises[i].sets.pop(); }); break; }
@@ -1400,6 +1444,16 @@ document.addEventListener('click', async e => {
       const r = $('#em-r' + i); if (r) r.value = v; else renderSession(true); break; }
     case 'tapsound': db.tapSound = db.tapSound === false; save(); render(); break;
     case 'exnote': noteModal(i); break;
+    case 'side': { const ex = db.draft?.exercises[i], st = ex?.sets[j]; if (!st) return;
+      const k = b.dataset.s; justChecked = i+':'+j;
+      if (st.done){ st.done = false; st.dr = k === 'ga'; st.ga = k === 'dr'; }   // untick one side of a finished set
+      else { st[k] = !st[k]; }
+      const now = !!(st.dr && st.ga) && !st.done; if (st.dr && st.ga) st.done = true;
+      save(); renderSession(true); justChecked = null;
+      if (now){ if (navigator.vibrate) navigator.vibrate(30); restAfterTick(i, j); } else if (st[k] && navigator.vibrate) navigator.vibrate(15);
+      break; }
+    case 'sidestoggle': upd(d => { const ex = d.exercises[i]; ex.sides = !ex.sides; }); toast(db.draft.exercises[i].sides ? 'Gauche et droite séparées' : 'Une coche par série'); break;
+    case 'pics': picsModal(i); break;
     case 'exnotesave': case 'exnotedel': { const ex = db.draft?.exercises[i]; if (!ex) return;
       const t = a === 'exnotesave' ? ($('#exnotetext')?.value || '').trim().slice(0, 300) : '';
       db.exNotes = db.exNotes || {}; if (t) db.exNotes[normName(ex.name)] = t; else delete db.exNotes[normName(ex.name)];
