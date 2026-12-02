@@ -872,7 +872,7 @@ function renderSession(keepScroll){
     }
     if (planned && d.blocks?.[ex.bi]?.emom){   // EMOM exercise: one compact card, one reps setting for every minute
       const doneN = ex.sets.filter(x => x.done).length, v = ex.sets[0]?.[ex.mode==='time'?'secs':'reps'] || 0;
-      html += `<div class="ex" data-ex="${i}"><div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>${ex.video ? `<a class="btn techbtn" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Technique</a>` : ''}<span class="pill">${doneN} / ${ex.sets.length} min</span></div>
+      html += `<div class="ex" data-ex="${i}"><div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>${ex.video ? `<a class="btn techbtn" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Technique${techFrom(ex.video)}</a>` : ''}<span class="pill">${doneN} / ${ex.sets.length} min</span></div>
         ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline">📈 Aujourd’hui : ${esc(exSummary({...ex, sets:ex.sets.map(x => ({...x, done:false}))}))} · ${esc(ex.goal)}</div>` : ''}${picsHtml(ex, i)}${ex.cue ? `<div class="cue">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, i)}
         <div class="ex-last">${last ? `Dernière fois : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
         <div class="row" style="margin-top:6px"><div class="step grow"><button data-act="allreps" data-ex="${i}" data-d="-1">−</button><input readonly value="${v}"><span class="u">${unit} / min</span><button data-act="allreps" data-ex="${i}" data-d="1">+</button></div>
@@ -883,7 +883,7 @@ function renderSession(keepScroll){
       return;
     }
     html += `<div class="ex" data-ex="${i}">
-      <div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>${ex.video ? `<a class="btn techbtn" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Technique</a>` : ''}
+      <div class="ex-head"><div class="ex-name">${esc(ex.name)}</div>${ex.video ? `<a class="btn techbtn" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Technique${techFrom(ex.video)}</a>` : ''}
         ${planned ? '' : `<div class="seg"><button class="${ex.mode!=='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="reps">Reps</button><button class="${ex.mode==='time'?'on':''}" data-act="mode" data-ex="${i}" data-m="time">Temps</button></div>`}</div>
       ${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline">📈 Aujourd’hui : ${esc(exSummary({...ex, sets:ex.sets.map(x => ({...x, done:false}))}))} · ${esc(ex.goal)}</div>` : ''}${picsHtml(ex, i)}${ex.cue ? `<div class="cue">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, i)}
       <div class="ex-last">${last ? `Dernière fois (${fmtShort(last.when)}) : ${esc(exSummary(last.ex))}` : 'Première fois 💪'}</div>
@@ -995,7 +995,7 @@ function renderFocus(enter){
     <div class="mid">
       ${ex.block ? `<div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(ex.block)}${d.blocks?.[ex.bi]?.circuit ? ` · tour ${focus.j+1}` : ''}</div>` : ''}
       <div class="exname">${esc(ex.name)}</div>
-      ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline" style="margin:0">📈 ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue" style="max-width:30ch;margin:4px auto 0">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, focus.i, true)}${ex.video ? `<a class="btn techbtn" style="margin-top:6px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique</a>` : ''}
+      ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline" style="margin:0">📈 ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue" style="max-width:30ch;margin:4px auto 0">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, focus.i, true)}${ex.video ? `<a class="btn techbtn" style="margin-top:6px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique${techFrom(ex.video)}</a>` : ''}
       ${last ? `<div class="muted small">Dernière fois : ${esc(exSummary(last.ex))}</div>` : ''}
       ${picsHtml(ex, focus.i, true)}
       ${time ? `<div class="giant${okImgs(ex).length ? ' sm' : ''}">${st.secs}</div>` : `<button class="giant tapcount${okImgs(ex).length ? ' sm' : ''}" data-act="ftap" aria-label="Ajouter une répétition">${st.reps}</button>`}
@@ -1222,6 +1222,9 @@ const IMG_LABELS = ['Départ', 'Position clé'];
 const badImg = new Set();   // images not published yet: asked once, then skipped
 window.markBadImg = el => { badImg.add(el.dataset.id); el.parentNode.classList.add('noimg'); };
 const okImgs = ex => (ex.img || []).map((id, k) => ({id, k})).filter(o => !badImg.has(o.id));
+// A '#t=m:ss' fragment on a technique link marks where the movement starts in a longer masterclass
+// (Skool cannot deep-link a time), shown on the button so the user can skip ahead.
+function techFrom(url){ const m = /#t=(\d{1,2}:\d{2})$/.exec(String(url || '')); return m ? ` · dès ${m[1]}` : ''; }
 function picsHtml(ex, i, big){
   const list = okImgs(ex); if (!list.length) return '';
   return `<div class="${big ? 'fpics' : 'cpics'}">` + list.map(({id, k}) => `<button class="pic" data-act="pics" data-ex="${i}" aria-label="Agrandir">
@@ -1232,7 +1235,7 @@ function picsModal(i){
   modal(`<h3>${esc(ex.name)}</h3>${ex.target ? `<div class="target">🎯 ${esc(ex.target)}</div>` : ''}
     <div class="mpics">${okImgs(ex).map(({id, k}) => `<figure><img src="${imgSrc(id)}" data-id="${id}" alt="" onerror="markBadImg(this)"><figcaption>${k + 1} · ${IMG_LABELS[k] || ''}</figcaption></figure>`).join('')}</div>
     ${ex.cue ? `<div class="cue" style="margin-top:10px">💡 ${esc(ex.cue)}</div>` : ''}
-    ${ex.video ? `<a class="btn techbtn" style="display:inline-block;margin-top:8px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique</a>` : ''}`);
+    ${ex.video ? `<a class="btn techbtn" style="display:inline-block;margin-top:8px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique${techFrom(ex.video)}</a>` : ''}`);
 }
 const exNote = ex => db.exNotes?.[normName(ex.name)] || '';
 function noteBtn(ex, i, center){
