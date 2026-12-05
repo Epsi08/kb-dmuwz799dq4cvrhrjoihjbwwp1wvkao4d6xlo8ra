@@ -185,6 +185,8 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .blockh{display:flex;align-items:center;gap:10px;margin:22px 4px 10px}
 .blockh b{display:block;font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent)}
 .blockh span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.circbox{background:#262d10;border:1px solid #4a5a14;color:var(--accent2);border-radius:14px;padding:10px 12px;margin:-2px 4px 12px;font-size:14px;line-height:1.45}
+.circbox b{color:var(--accent)}
 .target{font-size:14px;font-weight:700;color:var(--accent2);margin-bottom:4px}
 .prog-card{margin-top:2px}
 .prog-card .next{margin-top:10px;font-size:15px}
@@ -858,7 +860,7 @@ function renderSession(keepScroll){
         <span id="vplay">${safeUrl(d.videoUrl) ? `<a class="btn accent" href="${esc(d.videoUrl)}" target="_blank" rel="noopener">▶︎</a>` : ''}</span>
       </div>`;
   if (d.prevInfo && (d.prevInfo.rpe || d.prevInfo.note)) html += `<div class="banner" style="margin:0 0 14px"><span class="grow">La dernière fois${d.prevInfo.when ? ` (${esc(fmtShort(d.prevInfo.when))})` : ''} : ${d.prevInfo.rpe ? ['','😌 facile','🙂 correct','😤 dur','🥵 très dur','💀 à bloc'][d.prevInfo.rpe] : ''}${d.prevInfo.note ? ` · « ${esc(d.prevInfo.note)} »` : ''}</span></div>`;
-  if (d.exercises.some(ex => ex.sets.length)) html += `<button class="focus-btn" data-act="focus">⛶ Mode focus : une série à la fois</button>`;
+  if (d.exercises.some(ex => ex.sets.length)) html += `<button class="focus-btn" data-act="focus">⛶ Mode focus : ${d.blocks?.some(b => b.circuit) ? 'te guide tour par tour' : 'une série à la fois'}</button>`;
   let curBlock = -1;
   d.exercises.forEach((ex, i) => {
     const last = lastFor(ex.name, d.id);
@@ -869,6 +871,8 @@ function renderSession(keepScroll){
       const b = planned ? d.blocks?.[ex.bi] : null;
       html += `<div class="blockh"><div class="grow"><b>${esc(planned ? ex.block : 'Exercices ajoutés')}</b>${b?.note ? `<span>${esc(b.note)}</span>` : ''}</div>
         ${b?.emom ? `<button class="btn accent" data-act="emom" data-b="${ex.bi}">⏱ EMOM ${b.emom.minutes} min</button>` : ''}</div>`;
+      if (b?.circuit){ const names = d.exercises.filter(e => e.bi === ex.bi).map(e => e.name), n = circuitRounds(d, ex.bi);
+        html += `<div class="circbox">🔁 <b>Circuit · ${n} tour${n>1?'s':''}</b><br>1 série de chaque à la suite (${esc(names.join(' → '))})${b.rest ? `, puis ${restTxt(b.rest)} de repos` : ', sans repos'}${n > 1 ? `, et on recommence : ${n} tours en tout` : ' : un seul tour'}. Le mode focus te guide dans le bon ordre.</div>`; }
     }
     if (planned && d.blocks?.[ex.bi]?.emom){   // EMOM exercise: one compact card, one reps setting for every minute
       const doneN = ex.sets.filter(x => x.done).length, v = ex.sets[0]?.[ex.mode==='time'?'secs':'reps'] || 0;
@@ -939,6 +943,9 @@ function addExercise(name, mode){
 
 /* ---------- focus mode: one set at a time ---------- */
 let focus = null;   // {i, j} = exercise / set shown, or {done:true}
+// Number of rounds of a circuit block = most sets any of its exercises has
+const restTxt = t => t < 60 ? `${t} s` : `${Math.floor(t/60)} min${t%60 ? ' ' + String(t%60).padStart(2,'0') : ''}`;   // 90 → '1 min 30'
+function circuitRounds(d, bi){ return Math.max(1, ...d.exercises.filter(e => e.bi === bi).map(e => e.sets.length)); }
 function allSets(){
   const d = db.draft, out = [], seen = new Set();
   d.exercises.forEach((ex, i) => {
@@ -993,7 +1000,7 @@ function renderFocus(enter){
       <span class="clock" id="fclock" style="font-size:17px">${fmtDur((Date.now()-d.start)/1000)}</span></div>
     ${bar}
     <div class="mid">
-      ${ex.block ? `<div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(ex.block)}${d.blocks?.[ex.bi]?.circuit ? ` · tour ${focus.j+1}` : ''}</div>` : ''}
+      ${ex.block ? `<div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(ex.block)}${d.blocks?.[ex.bi]?.circuit ? ` · <b style="color:var(--accent)">tour ${focus.j+1} / ${circuitRounds(d, ex.bi)}</b>` : ''}</div>` : ''}
       <div class="exname">${esc(ex.name)}</div>
       ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline" style="margin:0">📈 ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue" style="max-width:30ch;margin:4px auto 0">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, focus.i, true)}${ex.video ? `<a class="btn techbtn" style="margin-top:6px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique${techFrom(ex.video)}</a>` : ''}
       ${last ? `<div class="muted small">Dernière fois : ${esc(exSummary(last.ex))}</div>` : ''}
@@ -1132,8 +1139,12 @@ function restAfterTick(i, j){
   if (b.circuit){
     const mates = d.exercises.filter(e => e.bi === ex.bi);
     const roundDone = mates.every(e => !e.sets[j] || e.sets[j].done);
-    if (roundDone && b.rest) startRest(b.rest, 'Repos fin de tour');
-    else if (trans) startRest(trans, roundDone ? 'Tour suivant' : 'Exercice suivant');
+    const n = circuitRounds(d, ex.bi), allDone = mates.every(e => e.sets.every(s => s.done));
+    let nr = 0; while (nr < n && mates.every(e => !e.sets[nr] || e.sets[nr].done)) nr++;   // first round with work left
+    const next = roundDone ? null : mates.find(e => e.sets[j] && !e.sets[j].done);
+    if (allDone){ if (b.rest) startRest(b.rest, 'Circuit terminé · repos'); }
+    else if (roundDone && b.rest) startRest(b.rest, `Repos · ensuite tour ${nr+1} / ${n}`);
+    else if (trans) startRest(trans, roundDone ? `Tour ${nr+1} / ${n} : on recommence` : `Enchaîne : ${next?.name || 'exercice suivant'}`);
   } else if (b.rest) startRest(b.rest);
   else if (trans) startRest(trans, 'Transition');
 }
