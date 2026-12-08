@@ -164,7 +164,7 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .focus{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;padding:calc(12px + var(--safe-t)) 18px calc(18px + var(--safe-b))}
 .focus .top{display:flex;align-items:center;gap:10px}
 .focus .where{flex:1;text-align:center;color:var(--muted);font-weight:600;font-size:14px}
-.focus .mid{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:6px}
+.focus .mid{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;justify-content:safe center;align-items:center;text-align:center;gap:6px}
 .focus .exname{font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
 .focus .giant{font-size:min(44vw,210px);line-height:.9;font-weight:800;color:var(--accent);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .focus .unit{font-size:18px;color:var(--muted);font-weight:700}
@@ -225,6 +225,10 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .fpics .pic{aspect-ratio:1;width:100%}
 .fpics .pic span{position:absolute;left:8px;bottom:8px;background:rgba(20,20,25,.8);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700}
 .focus .giant.sm{font-size:min(26vw,120px)}
+.focus .mid>*{flex-shrink:0}   /* tall content scrolls instead of squashing */
+.focus .nextline{text-align:center;color:var(--muted);font-size:14px;margin:8px 0 10px}
+.focus .nextline b{color:var(--text)}
+.go-effort{display:flex;align-items:center;justify-content:center;gap:8px;width:min(100%,340px);margin:6px auto 0;padding:16px 20px;border-radius:99px;background:var(--accent);color:var(--on-accent);font-weight:800;font-size:19px}
 .mpics{display:grid;grid-template-columns:1fr;gap:10px}
 .mpics figure{margin:0;border-radius:18px;overflow:hidden;background:var(--card2)}
 .mpics img{width:100%;display:block}
@@ -961,6 +965,18 @@ function allSets(){
 }
 const isDone = p => p.emom !== undefined ? db.draft.exercises.filter(e => e.bi === p.emom).every(e => e.sets.every(s => s.done)) : db.draft.exercises[p.i].sets[p.j].done;
 const samePos = (a, b) => a && b && a.i === b.i && a.j === b.j && a.emom === b.emom;
+// 'Ensuite : …' line in focus mode, for information only
+function nextLabel(list, idx){
+  const d = db.draft, cur = list[idx];
+  const st = cur && cur.emom === undefined ? d.exercises[cur.i].sets[cur.j] : null;
+  if (st && !st.done && d.exercises[cur.i].sides && !st.dr) return 'Ensuite : <b>côté gauche</b>';
+  const p = list.slice(idx + 1).find(q => !isDone(q)) || list.find(q => !isDone(q) && !samePos(q, cur));   // same order as « Série faite »
+  if (!p) return 'Ensuite : fin de la séance 🎉';
+  if (p.emom !== undefined) return 'Ensuite : ' + esc(d.blocks[p.emom]?.name || 'EMOM');
+  const ex = d.exercises[p.i], b = d.blocks?.[ex.bi];
+  const tour = b?.circuit ? ` · tour ${p.j+1} / ${circuitRounds(d, ex.bi)}` : (cur && cur.i === p.i ? ` · série ${p.j+1}` : '');
+  return `Ensuite : <b>${esc(ex.name)}</b>${tour}`;
+}
 function openFocus(){
   const list = allSets(); if (!list.length) return;
   focus = list.find(p => !isDone(p)) || {done:true};
@@ -1005,12 +1021,13 @@ function renderFocus(enter){
       ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline" style="margin:0">📈 ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue" style="max-width:30ch;margin:4px auto 0">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, focus.i, true)}${ex.video ? `<a class="btn techbtn" style="margin-top:6px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique${techFrom(ex.video)}</a>` : ''}
       ${last ? `<div class="muted small">Dernière fois : ${esc(exSummary(last.ex))}</div>` : ''}
       ${picsHtml(ex, focus.i, true)}
-      ${time ? `<div class="giant${okImgs(ex).length ? ' sm' : ''}">${st.secs}</div>` : `<button class="giant tapcount${okImgs(ex).length ? ' sm' : ''}" data-act="ftap" aria-label="Ajouter une répétition">${st.reps}</button>`}
+      ${time ? `<button class="giant tapcount${okImgs(ex).length ? ' sm' : ''}" data-act="effort" data-ex="${focus.i}" data-secs="${st.secs}" aria-label="Lancer le chrono de ${st.secs} secondes">${st.secs}</button>` : `<button class="giant tapcount${okImgs(ex).length ? ' sm' : ''}" data-act="ftap" aria-label="Ajouter une répétition">${st.reps}</button>`}
       ${time ? '' : `<div class="muted small">Touche le chiffre pour compter (repart de 1) · <button class="linkbtn" data-act="fzero">remettre à 0</button></div>`}
-      <div class="unit">${time ? 'secondes' : 'répétitions'}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>
+      <div class="unit">${time ? 'secondes' : 'répétitions'}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>${time ? `<button class="go-effort" data-act="effort" data-ex="${focus.i}" data-secs="${st.secs}">▶ Lancer le chrono · ${st.secs} s</button>` : ''}
       <div class="adj"><button data-act="fdec" aria-label="Moins">−</button><button class="kg" data-act="wother" data-ex="${focus.i}" aria-label="Changer la charge">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'Sans charge'} ✎</button><button data-act="finc" aria-label="Plus">+</button></div>
     </div>
-    <div class="chips" style="justify-content:center;margin-bottom:12px">${time ? `<button data-act="effort" data-ex="${focus.i}">▶ Lancer ${st.secs} s</button>` : ''}${[30,60,90].map(t=>`<button data-act="rest" data-t="${t}">Repos ${t<60?t+' s':(t/60)+' min'}</button>`).join('')}</div>
+    <div class="nextline">${nextLabel(list, idx)}</div>
+    <div class="chips" style="justify-content:center;margin-bottom:12px">${[30,60,90].map(t=>`<button data-act="rest" data-t="${t}">Repos ${t<60?t+' s':(t/60)+' min'}</button>`).join('')}</div>
     <div class="nav"><button data-act="fprev" ${idx<=0?'disabled style="opacity:.4"':''}>← Préc.</button>
       <button class="go" data-act="fnext">${st.done ? 'Suivante →' : ex.sides ? (!st.dr ? 'Droite faite ✓' : 'Gauche faite ✓') : 'Série faite ✓'}</button></div>`;
   if (enter && !reduceMotion) el.animate([{opacity:0, transform:'scale(.97)'},{opacity:1, transform:'none'}], {duration:220, easing:'cubic-bezier(.23,1,.32,1)'});
@@ -1150,6 +1167,7 @@ function restAfterTick(i, j){
 }
 function stopRest(){
   rest = null; clearInterval(window._restTimer); if (db.draft?.rest){ delete db.draft.rest; save(false); }
+  const g = $('#focus .giant[data-act="effort"]'); if (g) g.textContent = g.dataset.secs;   // back to the planned seconds
   const el = $('#resttimer'); if (!el) return;
   el.removeAttribute('id'); el.classList.add('off'); setTimeout(() => el.remove(), 380);
 }
@@ -1168,6 +1186,9 @@ function renderRest(){
       ${rest.ring ? '' : `<button class="btn" data-act="restplus">+15 s</button>`}<button class="btn" data-act="reststop">✕</button>`;
   }
   $('#restclock', el).textContent = rest.ring ? 'GO !' : fmtDur(left);
+  const g = $('#focus .giant[data-act="effort"]');   // focus mode: the big number follows its own exercise's effort countdown
+  if (g){ const mine = rest.label === 'Effort : ' + (db.draft?.exercises[+g.dataset.ex]?.name ?? '');
+    const v = String(mine ? (rest.ring ? '✓' : Math.max(0, left)) : g.dataset.secs); if (g.textContent !== v) g.textContent = v; }
 }
 
 /* what changed since the previous run of the same planned session (or the last time each move was done) */
@@ -1464,7 +1485,9 @@ document.addEventListener('click', async e => {
       stopEmom(); if (focus) renderFocus(); renderSession(true); break; }
     case 'emomsound': unlockAudio(); setTimeout(renderEmom, 100); break;
     case 'femom': { const bi = focus?.emom; if (bi !== undefined) startEmom(bi); break; }
-    case 'effort': { const ex = db.draft?.exercises[i]; if (ex) startRest(ex.sets.find(x => !x.done)?.secs || ex.sets[0]?.secs || 30, 'Effort : ' + ex.name); break; }
+    case 'effort': { const ex = db.draft?.exercises[i];
+      if (ex && b.classList.contains('giant') && rest && !rest.ring && rest.label === 'Effort : ' + ex.name) break;   // stray tap on the running countdown: keep it going
+      if (ex) startRest(+b.dataset.secs || ex.sets.find(x => !x.done)?.secs || ex.sets[0]?.secs || 30, 'Effort : ' + ex.name); break; }
     case 'allreps': { const ex = db.draft?.exercises[i]; if (!ex) return; const k = ex.mode==='time' ? 'secs' : 'reps', step = ex.mode==='time' ? 5 : 1;
       const v = Math.max(0, (ex.sets[0]?.[k] || 0) + (+b.dataset.d) * step); ex.sets.forEach(x => x[k] = v); save();
       const r = $('#em-r' + i); if (r) r.value = v; else renderSession(true); break; }
