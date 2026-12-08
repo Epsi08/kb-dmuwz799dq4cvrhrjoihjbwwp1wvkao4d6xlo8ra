@@ -228,6 +228,12 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .focus .mid>*{flex-shrink:0}   /* tall content scrolls instead of squashing */
 .focus .nextline{text-align:center;color:var(--muted);font-size:14px;margin:8px 0 10px}
 .focus .nextline b{color:var(--text)}
+.restbig{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.restbig button{min-height:58px;border-radius:18px;background:var(--card2);color:var(--text);font-weight:800;font-size:18px}
+.focus-on .rest{bottom:calc(100px + var(--safe-b));padding:14px 16px}   /* in focus the timer sits above « Série faite », never on it */
+.focus-on .rest .clock{font-size:36px;min-width:84px}
+.focus-on .rest .grow{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* one line: the bar never grows over the controls */
+.focus-on .rest .btn{min-height:50px;min-width:50px;padding:10px 12px;font-size:16px}
 .go-effort{display:flex;align-items:center;justify-content:center;gap:8px;width:min(100%,340px);margin:6px auto 0;padding:16px 20px;border-radius:99px;background:var(--accent);color:var(--on-accent);font-weight:800;font-size:19px}
 .mpics{display:grid;grid-template-columns:1fr;gap:10px}
 .mpics figure{margin:0;border-radius:18px;overflow:hidden;background:var(--card2)}
@@ -838,7 +844,7 @@ function openSession(){
   clockTimer = setInterval(() => { const c = $('#sclock'); if (c && db.draft) c.textContent = fmtDur((Date.now()-db.draft.start)/1000); const f = $('#fclock'); if (f && db.draft) f.textContent = fmtDur((Date.now()-db.draft.start)/1000); }, 1000);
 }
 function closeSession(){
-  clearInterval(clockTimer); if (!db.draft){ clearInterval(emomTimer); emom = null; $('#emom')?.remove(); } focus = null; $('#focus')?.remove();
+  clearInterval(clockTimer); if (!db.draft){ clearInterval(emomTimer); emom = null; $('#emom')?.remove(); } focus = null; $('#focus')?.remove(); document.body.classList.remove('focus-on');
   if (!db.draft){ stopRest(); keepAwake(false); }
   render(); document.body.style.overflow = '';
   const sh = $('.sheet');
@@ -982,11 +988,11 @@ function openFocus(){
   focus = list.find(p => !isDone(p)) || {done:true};
   renderFocus(true);
 }
-function closeFocus(){ focus = null; $('#focus')?.remove(); renderSession(true); }
+function closeFocus(){ focus = null; $('#focus')?.remove(); document.body.classList.remove('focus-on'); renderSession(true); }
 function renderFocus(enter){
   if (!focus || !db.draft) return;
   let el = $('#focus');
-  if (!el){ el = document.createElement('div'); el.id = 'focus'; el.className = 'focus'; document.body.appendChild(el); }
+  if (!el){ el = document.createElement('div'); el.id = 'focus'; el.className = 'focus'; document.body.appendChild(el); document.body.classList.add('focus-on'); }
   const list = allSets(), d = db.draft, doneN = list.filter(isDone).length;
   const bar = `<div class="prog"><i style="width:${list.length ? doneN/list.length*100 : 0}%"></i></div>`;
   if (focus.done){
@@ -1027,7 +1033,7 @@ function renderFocus(enter){
       <div class="adj"><button data-act="fdec" aria-label="Moins">−</button><button class="kg" data-act="wother" data-ex="${focus.i}" aria-label="Changer la charge">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'Sans charge'} ✎</button><button data-act="finc" aria-label="Plus">+</button></div>
     </div>
     <div class="nextline">${nextLabel(list, idx)}</div>
-    <div class="chips" style="justify-content:center;margin-bottom:12px">${[30,60,90].map(t=>`<button data-act="rest" data-t="${t}">Repos ${t<60?t+' s':(t/60)+' min'}</button>`).join('')}</div>
+    <div class="restbig">${[30,60,90].map(t=>`<button data-act="rest" data-t="${t}" aria-label="Repos ${restTxt(t)}">⏱ ${restTxt(t)}</button>`).join('')}</div>
     <div class="nav"><button data-act="fprev" ${idx<=0?'disabled style="opacity:.4"':''}>← Préc.</button>
       <button class="go" data-act="fnext">${st.done ? 'Suivante →' : ex.sides ? (!st.dr ? 'Droite faite ✓' : 'Gauche faite ✓') : 'Série faite ✓'}</button></div>`;
   if (enter && !reduceMotion) el.animate([{opacity:0, transform:'scale(.97)'},{opacity:1, transform:'none'}], {duration:220, easing:'cubic-bezier(.23,1,.32,1)'});
