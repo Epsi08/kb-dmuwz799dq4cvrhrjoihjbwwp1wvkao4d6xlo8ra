@@ -195,6 +195,7 @@ table.rec td:last-child{text-align:right;font-weight:700}
 .cue{font-size:13px;color:var(--text);opacity:.85;margin-bottom:6px}
 .techbtn{padding:8px 12px;font-size:13px;white-space:nowrap;text-decoration:none;color:var(--text)}
 .tapcount{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;touch-action:manipulation}
+.altbtn{background:none;border:0;color:var(--accent2);font:inherit;text-decoration:underline;padding:12px 8px;margin:-12px -8px}   /* big tap area, no extra height */
 .linkbtn{background:none;border:0;color:var(--accent2);font-weight:700;text-decoration:underline;padding:0;font-size:13px}
 .prcard{background:linear-gradient(135deg,rgba(213,255,95,.18),rgba(213,255,95,.04));border:1px solid rgba(213,255,95,.45);border-radius:20px;padding:14px 16px;margin:14px 0 0;font-size:14px;line-height:1.5}
 .prcard b{display:block;font-size:17px;color:var(--accent);margin-bottom:4px}
@@ -312,6 +313,8 @@ function normalize(d){
   out.bells = (Array.isArray(d.bells) ? d.bells : [12]).map(b => num(b)).filter(b => b > 0 && b < 200);
   if (!out.bells.length) out.bells = [12];
   out.goal = Math.min(7, Math.max(1, Math.round(num(d.goal, 3)) || 3));
+  out.sidesPref = {};   // exercise name → true: right then left (two ticks), false: alternating (one tick)
+  if (d.sidesPref && typeof d.sidesPref === 'object') Object.entries(d.sidesPref).slice(0, 300).forEach(([k, v]) => { if (typeof v === 'boolean') out.sidesPref[normName(str(k, 80))] = v; });
   out.exNotes = {};
   if (d.exNotes && typeof d.exNotes === 'object') Object.entries(d.exNotes).slice(0, 300).forEach(([k, v]) => { const t = str(v, 300).trim(); if (t) out.exNotes[normName(str(k, 80))] = t; });
   out.transition = [0,10,15,20,30,45].includes(d.transition) ? d.transition : 20;
@@ -381,6 +384,12 @@ function sessionVolume(s){ let kg = 0, reps = 0;
   s.exercises.forEach(ex => !isMobility(ex) && ex.sets.forEach(st => { if (st.done && ex.mode !== 'time'){ reps += st.reps||0; kg += (st.reps||0) * (ex.weight||0); } }));
   return {kg, reps}; }
 const sameName = (a, b) => String(a).trim().toLowerCase().replace(/\s+/g,' ') === String(b).trim().toLowerCase().replace(/\s+/g,' ');
+const PER_SIDE = /chaque côté|par côté|par bras|par jambe|par pied|\b\d{1,2}\s*\+\s*\d{1,2}\b|\b\d{1,2}\s*\/\s*\d{1,2}\b|gauche \+|\+ ?1 à droite/i;
+// Movements that go right, left, right, left by nature: one tick covers both sides
+const ALTERNATING = /^(kettlebell halo|hip 90-90|spiderman lunge|prone scorpion|kb pull through)/i;
+const sidesFor = (name, target, before) => { const p = db.sidesPref?.[normName(name)];
+  return typeof p === 'boolean' ? p : ALTERNATING.test(String(name).trim()) ? false : typeof before === 'boolean' ? before : PER_SIDE.test(target || ''); };
+const isAlt = ex => !ex.sides && PER_SIDE.test(ex.target || '');   // planned per side, done alternating
 function lastFor(name, excludeId){
   for (const s of [...db.sessions].sort((a,b)=>b.start-a.start)){
     if (s.id === excludeId) continue;
@@ -391,6 +400,7 @@ function lastFor(name, excludeId){
 }
 
 try { db = normalize(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch(e){ db = blank(); }
+db.draft?.exercises?.forEach(ex => { if (ex.sides && !sidesFor(ex.name, ex.target, true)) ex.sides = false; });   // session left open before an update
 
 /* ---------- sound / wake lock ---------- */
 let actx;
@@ -756,7 +766,7 @@ function newDraft(base){
       const last = lastFor(ex.name);
       const sameShape = last && last.ex.sets.length === ex.sets.length && last.ex.mode === ex.mode;
       const sets = (sameShape ? last.ex.sets : ex.sets).map(s => ({reps:s.reps||0, secs:s.secs||0, done:false}));
-      return {name:ex.name, mode:ex.mode||'reps', weight:last ? last.ex.weight : (ex.weight ?? defaultBell()), sets};
+      return {name:ex.name, mode:ex.mode||'reps', weight:last ? last.ex.weight : (ex.weight ?? defaultBell()), sets, ...(db.sidesPref?.[normName(ex.name)] ? {sides:true} : {})};
     });
   }
   return d;
@@ -813,7 +823,7 @@ function progSessionDraft(pg, w, s){
         else if (emomHold) goal = 'on consolide avant d’ajouter des reps';
       }
       // one arm / one leg at a time → two ticks per set (D then G)
-      const sides = !b.emom && (mine && 'sides' in mine ? !!mine.sides : /chaque côté|par côté|par bras|par jambe|par pied|\b\d{1,2}\s*\+\s*\d{1,2}\b|\b\d{1,2}\s*\/\s*\d{1,2}\b|gauche \+|\+ ?1 à droite/i.test(e.target || ''));
+      const sides = !b.emom && sidesFor(e.name, e.target, mine?.sides);
       const ex = {name:e.name, mode:time ? 'time' : 'reps', weight: e.bw ? 0 : (mine ? mine.weight : any ? any.ex.weight : defaultBell()), sets, block:b.name, bi, target:e.target, sides,
         ...(e.cue ? {cue:e.cue} : {}), ...(e.video ? {video:e.video} : {}), ...(e.img?.length ? {img:e.img} : {}), ...(goal ? {goal} : {})};
       return {ex, mine, allDone, atMax: !e.max || sets.every(x => x[k] >= e.max), progressed: goal.startsWith('+')};
@@ -918,7 +928,7 @@ function renderSession(keepScroll){
     });
     html += `<div class="ex-actions"><button class="btn" data-act="addset" data-ex="${i}">＋ Série</button>
       ${ex.sets.length ? `<button class="btn" data-act="rmset" data-ex="${i}">− Série</button>` : ''}
-      <button class="btn ${ex.sides ? 'accent' : ''}" data-act="sidestoggle" data-ex="${i}" aria-label="Gauche et droite séparées">G/D</button>
+      <button class="btn ${ex.sides ? 'accent' : ''}" data-act="sidestoggle" data-ex="${i}" aria-label="${ex.sides ? 'Droite puis gauche : passer en alternant' : 'Une coche par série : séparer droite et gauche'}">${ex.sides ? 'D puis G' : isAlt(ex) ? '⇄ Alterné' : 'G/D'}</button>
       <span class="grow"></span>${ex.mode === 'time' ? `<button class="btn" data-act="effort" data-ex="${i}">▶ ${ex.sets.find(x => !x.done)?.secs || ex.sets[0]?.secs || 30} s</button>` : ''}${planned ? '' : `<button class="btn danger" data-act="rmex" data-ex="${i}">Retirer</button>`}</div></div>`;
   });
   html += `<button class="big-btn" style="background:var(--card2);color:var(--text);box-shadow:none" data-act="addex">＋ Ajouter un exercice</button>
@@ -948,6 +958,7 @@ function addExercise(name, mode){
   const ex = last
     ? {name, mode:last.ex.mode||mode, weight:last.ex.weight ?? defaultBell(), sets:last.ex.sets.map(s => ({reps:s.reps||0, secs:s.secs||0, done:false}))}
     : {name, mode, weight: /gainage|pompes|burpee|planche/i.test(name) ? 0 : defaultBell(), sets:[{reps:10, secs:30, done:false}]};
+  if (db.sidesPref?.[normName(name)]) ex.sides = true;
   closeModal(); upd(d => d.exercises.push(ex));
   setTimeout(() => { const el = document.querySelectorAll('.ex'); el[el.length-1]?.scrollIntoView({behavior:'smooth', block:'center'}); }, 50);
 }
@@ -1025,12 +1036,12 @@ function renderFocus(enter){
     <div class="mid">
       ${ex.block ? `<div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">${esc(ex.block)}${d.blocks?.[ex.bi]?.circuit ? ` · <b style="color:var(--accent)">tour ${focus.j+1} / ${circuitRounds(d, ex.bi)}</b>` : ''}</div>` : ''}
       <div class="exname">${esc(ex.name)}</div>
-      ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}</div>` : ''}${ex.goal ? `<div class="goalline" style="margin:0">📈 ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue" style="max-width:30ch;margin:4px auto 0">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, focus.i, true)}${ex.video ? `<a class="btn techbtn" style="margin-top:6px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique${techFrom(ex.video)}</a>` : ''}
+      ${ex.target ? `<div class="target" style="margin:0">🎯 ${esc(ex.target)}${ex.sides || isAlt(ex) ? ` · <button class="altbtn" data-act="sidestoggle" data-ex="${focus.i}" aria-label="${ex.sides ? 'Passer en alternant' : 'Passer en droite puis gauche'}">${ex.sides ? 'droite puis gauche' : '⇄ en alternant'}</button>` : ''}</div>` : ''}${ex.goal ? `<div class="goalline" style="margin:0">📈 ${esc(ex.goal)}</div>` : ''}${ex.cue ? `<div class="cue" style="max-width:30ch;margin:4px auto 0">💡 ${esc(ex.cue)}</div>` : ''}${noteBtn(ex, focus.i, true)}${ex.video ? `<a class="btn techbtn" style="margin-top:6px" href="${esc(ex.video)}" target="_blank" rel="noopener">▶ Voir la technique${techFrom(ex.video)}</a>` : ''}
       ${last ? `<div class="muted small">Dernière fois : ${esc(exSummary(last.ex))}</div>` : ''}
       ${picsHtml(ex, focus.i, true)}
       ${time ? `<button class="giant tapcount${okImgs(ex).length ? ' sm' : ''}" data-act="effort" data-ex="${focus.i}" data-secs="${st.secs}" aria-label="Lancer le chrono de ${st.secs} secondes">${st.secs}</button>` : `<button class="giant tapcount${okImgs(ex).length ? ' sm' : ''}" data-act="ftap" aria-label="Ajouter une répétition">${st.reps}</button>`}
       ${time ? '' : `<div class="muted small">Touche le chiffre pour compter (repart de 1) · <button class="linkbtn" data-act="fzero">remettre à 0</button></div>`}
-      <div class="unit">${time ? 'secondes' : 'répétitions'}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>${time ? `<button class="go-effort" data-act="effort" data-ex="${focus.i}" data-secs="${st.secs}">▶ Lancer le chrono · ${st.secs} s</button>` : ''}
+      <div class="unit">${time ? 'secondes' : 'répétitions'}${isAlt(ex) ? ' de chaque côté' : ''}${st.done ? ' · <span style="color:var(--ok)">faite ✓</span>' : ''}</div>${time ? `<button class="go-effort" data-act="effort" data-ex="${focus.i}" data-secs="${st.secs}">▶ Lancer le chrono · ${st.secs} s</button>` : ''}
       <div class="adj"><button data-act="fdec" aria-label="Moins">−</button><button class="kg" data-act="wother" data-ex="${focus.i}" aria-label="Changer la charge">${ex.weight ? fmtKg(ex.weight) + ' kg' : 'Sans charge'} ✎</button><button data-act="finc" aria-label="Plus">+</button></div>
     </div>
     <div class="nextline">${nextLabel(list, idx)}</div>
@@ -1511,7 +1522,12 @@ document.addEventListener('click', async e => {
       save(); renderSession(true); justChecked = null;
       if (now){ if (navigator.vibrate) navigator.vibrate(30); restAfterTick(i, j); } else if (st[k] && navigator.vibrate) navigator.vibrate(15);
       break; }
-    case 'sidestoggle': upd(d => { const ex = d.exercises[i]; ex.sides = !ex.sides; }); toast(db.draft.exercises[i].sides ? 'Gauche et droite séparées' : 'Une coche par série'); break;
+    case 'sidestoggle': { const ex = db.draft?.exercises[i]; if (!ex) return;
+      const on = !ex.sides; (db.sidesPref = db.sidesPref || {})[normName(ex.name)] = on;   // remembered for the next sessions
+      db.draft.exercises.forEach(e => { if (!sameName(e.name, ex.name) || db.draft.blocks?.[e.bi]?.emom) return;
+        e.sides = on; e.sets.forEach(x => { if (!x.done){ delete x.dr; delete x.ga; } }); });
+      save(); renderSession(true); if (focus) renderFocus();
+      toast(ex.sides ? 'Droite puis gauche, retenu pour cet exercice' : 'En alternant, retenu pour cet exercice'); break; }
     case 'pics': picsModal(i); break;
     case 'exnotesave': case 'exnotedel': { const ex = db.draft?.exercises[i]; if (!ex) return;
       const t = a === 'exnotesave' ? ($('#exnotetext')?.value || '').trim().slice(0, 300) : '';
